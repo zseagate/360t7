@@ -476,7 +476,8 @@ $('checkup-btn').onclick = async () => {
   let allOk = true;
   const ip = rs[0].status === 'fulfilled' ? rs[0].value : null;
   if (ip) {
-    parts.push('出口 ' + fmtIp2(ip.proxy === '-' ? ip.direct : ip.proxy));
+    const sub = ip.proxy_sub ? ' [' + ip.proxy_sub + ']' : '';
+    parts.push('出口 ' + fmtIp2(ip.proxy === '-' ? ip.direct : ip.proxy) + sub);
   } else { parts.push('出口 <span class="err">查询失败</span>'); allOk = false; }
   const lag = rs[1].status === 'fulfilled' ? rs[1].value : null;
   if (lag) {
