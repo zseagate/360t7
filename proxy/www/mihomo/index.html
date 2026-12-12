@@ -418,12 +418,18 @@ function fmtUptime(s) {
 }
 async function loadStatus() {
   try {
-    const j = await api('?status=1');
-    $('st-status').innerHTML =
-      '内核 <b>' + j.version + '</b> ｜ 内存 <b>' + j.memMB + ' / ' + j.memTotalMB + ' MB</b>'
-      + ' ｜ 运行 <b>' + fmtUptime(j.uptime || 0) + '</b>'
-      + ' ｜ DNS ' + (j.dnsOK ? '<b class="ok">链路正常</b>' : '<b class="err">异常</b>')
-      + (j.dnsUpstream ? '（上游 ' + j.dnsUpstream + '）' : '（上游：运营商）');
+    const [st, ip] = await Promise.allSettled([api('?status=1'), api('?exitip=1')]);
+    const sj = st.status === 'fulfilled' ? st.value : {};
+    let line =
+      '内核 <b>' + sj.version + '</b> ｜ 内存 <b>' + sj.memMB + ' / ' + sj.memTotalMB + ' MB</b>'
+      + ' ｜ 运行 <b>' + fmtUptime(sj.uptime || 0) + '</b>'
+      + ' ｜ DNS ' + (sj.dnsOK ? '<b class="ok">链路正常</b>' : '<b class="err">异常</b>')
+      + (sj.dnsUpstream ? '（上游 ' + sj.dnsUpstream + '）' : '（上游：运营商）');
+    if (ip.status === 'fulfilled' && ip.value.proxy && ip.value.proxy !== '-') {
+      const sub = ip.value.proxy_sub ? ' <span class="hint">[' + ip.value.proxy_sub + ']</span>' : '';
+      line += ' ｜ 出口 ' + fmtIp2(ip.value.proxy) + sub;
+    }
+    $('st-status').innerHTML = line;
     // 全局模式高亮
     if (j.mode) {
       ['mode-rule','mode-global'].forEach(id => $(id).className = 'mini ghost');
