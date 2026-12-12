@@ -369,7 +369,7 @@ async function loadModes() {
 async function switchMode(g) {
   const j = await api(null, 'action=mode&v=' + encodeURIComponent(g));
   setMsg(j.msg, j.ok);
-  if (j.ok) { loadModes(); loadExitNow(); loadRules(); }
+  if (j.ok) { loadModes(); loadExitNow(); loadStatus(); loadRules(); }
 }
 
 let proxyOn = true;
