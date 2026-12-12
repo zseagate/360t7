@@ -507,23 +507,22 @@ exitip=1)
 		# 查当前出口节点属于哪个订阅
 		pnode=$(curl -sS -m 5 -H "Authorization: Bearer $(secret)" http://127.0.0.1:9090/proxies/Proxy 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
 		psub=""
-		# 先直接匹配节点名；匹配不到（地区组名）则查组 all 字段里的节点
+		# 先直接匹配节点名
 		for sub in $(ls /etc/mihomo/providers/ 2>/dev/null | sed 's/\.yaml$//'); do
 			if grep -q "name: $pnode" "/etc/mihomo/providers/$sub.yaml" 2>/dev/null; then
 				psub="$sub"; break
 			fi
 		done
 		if [ -z "$psub" ]; then
-			# 地区组名：查 /proxies/<组名> 的 all 字段，遍历节点名匹配订阅
-			allnodes=$(curl -sS -m 5 -H "Authorization: Bearer $(secret)" "http://127.0.0.1:9090/proxies/$pnode" 2>/dev/null | sed -n 's/.*"all":\[\([^]]*\)\].*/\1/p' | tr ',' '\n' | sed 's/"//g')
-			for sub in $(ls /etc/mihomo/providers/ 2>/dev/null | sed 's/\.yaml$//'); do
-				for nn in $allnodes; do
-					if grep -q "name: $nn" "/etc/mihomo/providers/$sub.yaml" 2>/dev/null; then
-						[ -n "$psub" ] && psub="$psub,"
-						psub="$psub$sub"; break
+			# 地区组名：查子组的实际选中节点（组的 now 字段），再匹配订阅
+			realnode=$(curl -sS -m 5 -H "Authorization: Bearer $(secret)" "http://127.0.0.1:9090/proxies/$pnode" 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
+			if [ -n "$realnode" ]; then
+				for sub in $(ls /etc/mihomo/providers/ 2>/dev/null | sed 's/\.yaml$//'); do
+					if grep -q "name: $realnode" "/etc/mihomo/providers/$sub.yaml" 2>/dev/null; then
+						psub="$sub"; break
 					fi
 				done
-			done
+			fi
 		fi
 	fi
 	printf '{"direct":"%s","proxy":"%s","proxy_sub":"%s"}\n' "$(json_escape "$d")" "$(json_escape "$p")" "$(json_escape "$psub")"
