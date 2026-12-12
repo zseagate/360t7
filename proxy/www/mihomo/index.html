@@ -418,6 +418,12 @@ async function loadStatus() {
   try {
     const [st, ip] = await Promise.allSettled([api('?status=1'), api('?exitip=1')]);
     const sj = st.status === 'fulfilled' ? st.value : {};
+    // 代理关闭时显示简洁状态
+    if (sj.version === '-' || !sj.version) {
+      $('st-status').innerHTML = '<b class="err">代理已关闭（直连模式）</b>';
+      $('tun-info').textContent = '';
+      return;
+    }
     let line =
       '内核 <b>' + sj.version + '</b> ｜ 内存 <b>' + sj.memMB + ' / ' + sj.memTotalMB + ' MB</b>'
       + ' ｜ 运行 <b>' + fmtUptime(sj.uptime || 0) + '</b>'
@@ -480,8 +486,9 @@ $('checkup-btn').onclick = async () => {
   let allOk = true;
   const ip = rs[0].status === 'fulfilled' ? rs[0].value : null;
   if (ip) {
-    const sub = ip.proxy_sub ? ' <span class="ok">[' + ip.proxy_sub + ']</span>' : '';
-    parts.push('出口 <b class="ok">' + fmtIp2(ip.proxy === '-' ? ip.direct : ip.proxy) + '</b>' + sub);
+    const isProxy = ip.proxy && ip.proxy !== '-';
+    const sub = (isProxy && ip.proxy_sub) ? ' <span class="ok">[' + ip.proxy_sub + ']</span>' : '';
+    parts.push('出口 <b class="ok">' + fmtIp2(isProxy ? ip.proxy : ip.direct) + '</b>' + sub);
   } else { parts.push('出口 <span class="err">查询失败</span>'); allOk = false; }
   const lag = rs[1].status === 'fulfilled' ? rs[1].value : null;
   if (lag) {
