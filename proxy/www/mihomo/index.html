@@ -427,7 +427,7 @@ async function loadStatus() {
       + (sj.dnsUpstream ? '（上游 ' + sj.dnsUpstream + '）' : '（上游：运营商）');
     if (ip.status === 'fulfilled' && ip.value.proxy && ip.value.proxy !== '-') {
       const sub = ip.value.proxy_sub ? ' <span class="hint">[' + ip.value.proxy_sub + ']</span>' : '';
-      line += ' ｜ 出口 ' + fmtIp2(ip.value.proxy) + sub;
+      line += ' ｜ 出口 <b class="ok">' + fmtIp2(ip.value.proxy) + '</b>' + sub;
     }
     $('st-status').innerHTML = line;
     // 全局模式高亮
@@ -459,7 +459,7 @@ $('exitip-btn').onclick = async () => {
     };
     const direct = j.direct === '-' ? '<span class="hint">代理开启中（TUN 捕获本机流量，直连不适用）</span>'
       : '<b>' + fmt2(j.direct) + '</b>';
-    const proxy = j.proxy === '-' ? '<span class="err">代理未开启</span>' : '<b>' + fmt2(j.proxy) + '</b>';
+    const proxy = j.proxy === '-' ? '<span class="err">代理未开启</span>' : '<b class="ok">' + fmt2(j.proxy) + '</b>';
     const sub = j.proxy_sub ? ' <span class="hint">[' + j.proxy_sub + ']</span>' : '';
     el.innerHTML = '直连出口：' + direct + ' ｜ 代理出口：' + proxy + sub;
     el.className = 'msg ok';
@@ -483,7 +483,7 @@ $('checkup-btn').onclick = async () => {
   const ip = rs[0].status === 'fulfilled' ? rs[0].value : null;
   if (ip) {
     const sub = ip.proxy_sub ? ' [' + ip.proxy_sub + ']' : '';
-    parts.push('出口 ' + fmtIp2(ip.proxy === '-' ? ip.direct : ip.proxy) + sub);
+    parts.push('出口 <b class="ok">' + fmtIp2(ip.proxy === '-' ? ip.direct : ip.proxy) + '</b>' + sub);
   } else { parts.push('出口 <span class="err">查询失败</span>'); allOk = false; }
   const lag = rs[1].status === 'fulfilled' ? rs[1].value : null;
   if (lag) {
