@@ -820,6 +820,7 @@ mihomo-backup clean           # 只做轮转清理
 1. **删 mihomo0 出防火墙 zone 导致代理开启后客户端断网（2026-12-11 用户报「开启代理后反倒不正常」）**：清理服务时误执行 `uci -q del_list firewall.@zone[0].device=mihomo0`——代理关闭时 mihomo0 接口不存在，防火墙 zone 里有个不存在的设备无影响；但代理开启时 mihomo0 UP，LAN→TUN 流量在 FORWARD 链被 DROP（zone_lan 不含 mihomo0），客户端全部断网。**修复：`uci add_list firewall.@zone[0].device=mihomo0` + commit + reload**。**教训：清理服务时 NEVER 动 `firewall.@zone[0].device` 里的 mihomo0——它是 mihomo TUN 模式的生命线，代理开/关都必须在 zone 里。**
 2. **LuCI 404 事故（2026-12-11 初版部署时）**：卸载 LuCI 应用时误删了 `/www/cgi-bin/luci/` 的编译产物，且 LuCI 包被 opkg 标记为 "not-installed"，`/rom` 有 lua 源但编译产物不在。**教训：只清 `luci-app-*`（appfilter/ddns/passwall 等），绝不卸载 `luci-base`/`luci-compat`/`luci-mod-admin-full`/`luci-theme-*` 核心包；从 /rom 拷文件后 `chmod +x` 所有 .lua；`rfc1918_filter` 出厂是 `0` 不要改。**
 3. **cron 备份频率**：用户要求改为每周一 4:00 + 保留 7 份（KEEP=7），已改。install.sh 已同步更新。
+4. **固件升级后 mihomo 自动启动但 DNS 链未对齐（2026-12-13 用户报「代理总开关检测状态与实际不一致」）**：sysupgrade 后 procd 自动启动 mihomo（init enabled），但 DNS 链保持出厂 noresolv=0。`mihomo-switch status` 只看 disabled 标记文件，不看实际 DNS 配置 → 误报"已开启"但实际 DNS 走运营商（广告拦截失效）。**修复：`mihomo-switch on` 对齐 DNS 链**。已更新 `mihomo-switch status` 同时检查 DNS 链（misaligned 状态）；CGI `?proxy=1` 新增 `dns_on` 字段；管理页显示 DNS 未对齐警告。**教训：固件升级/重启后若 mihomo 自动启动但 DNS 未对齐，执行 `mihomo-switch on` 即可。**
 
 ## 操作约束
 

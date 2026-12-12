@@ -365,8 +365,13 @@ async function loadProxy() {
   try {
     const j = await api('?proxy=1');
     proxyOn = !!j.enabled;
+    let dnsWarn = '';
+    if (j.enabled && j.running && !j.dns_on) {
+      dnsWarn = ' ｜ <span style="color:#d9534f">DNS 未对齐（mihomo 自动启动但 DNS 链未切换）</span>';
+    }
     $('proxy-status').innerHTML = (j.enabled ? '状态：<b>已开启</b>' : '状态：<b style="color:#d9534f">已关闭（直连）</b>')
-      + ' ｜ mihomo 进程 ' + (j.running ? '<b>运行中</b>' : '<span style="color:#999">未运行</span>');
+      + ' ｜ mihomo 进程 ' + (j.running ? '<b>运行中</b>' : '<span style="color:#999">未运行</span>')
+      + dnsWarn;
     $('proxy-toggle').textContent = j.enabled ? '停用代理' : '开启代理';
     $('proxy-toggle').className = j.enabled ? 'danger' : '';
     const dis = !j.enabled;

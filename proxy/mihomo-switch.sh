@@ -75,7 +75,14 @@ toggle)
 	if [ -f "$MARK" ]; then "$0" on; else "$0" off; fi
 	;;
 status)
-	if [ -f "$MARK" ]; then echo "off"; else echo "on"; fi
+	# 同时检查标记文件和实际 DNS 链——固件升级后 procd 自动启动 mihomo 但 DNS 未对齐
+	if [ -f "$MARK" ]; then
+		echo "off"
+	elif uci get dhcp.@dnsmasq[0].noresolv 2>/dev/null | grep -q '^1$'; then
+		echo "on"
+	else
+		echo "misaligned"  # mihomo 在跑但 DNS 链未对齐，需 mihomo-switch on
+	fi
 	;;
 *)
 	echo "用法: $0 on|off|status|toggle"; exit 1 ;;

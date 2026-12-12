@@ -432,7 +432,10 @@ proxy=1)
 	if [ -f /etc/mihomo/disabled ]; then en=0; else en=1; fi
 	run=0
 	/etc/init.d/mihomo status 2>&1 | grep -q "^running" && run=1
-	printf '{"enabled":%s,"running":%s}\n' "$en" "$run"
+	# 检查 DNS 链是否实际对齐（固件升级后 procd 自动启动 mihomo 但 DNS 可能未对齐）
+	dns=0
+	uci get dhcp.@dnsmasq[0].noresolv 2>/dev/null | grep -q '^1$' && dns=1
+	printf '{"enabled":%s,"running":%s,"dns_on":%s}\n' "$en" "$run" "$dns"
 	exit 0 ;;
 adblock=1)
 	en=$(cat /etc/mihomo/adblock.enabled 2>/dev/null || echo 1)
