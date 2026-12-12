@@ -111,6 +111,29 @@
   </div>
   <div id="checkup-msg" class="msg"></div>
   <div id="exitip-msg" class="msg"></div>
+  <!-- 测速（诊断出口 / 测节点速度 / 测全部延迟） -->
+  <div style="margin-top:12px">
+    <div style="font-size:13px;color:#666;margin-bottom:6px">测速</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="ghost" id="spd-fault">诊断出口</button>
+      <button class="ghost" id="speed-cur">测节点速度</button>
+      <button class="ghost" id="delay-all">测全部延迟</button>
+    </div>
+    <div id="spd-fault-msg" class="msg" style="margin-top:8px"></div>
+    <div id="speed-msg" class="msg" style="margin-top:8px"></div>
+    <div class="hint" style="margin-top:8px">
+      <b>诊断出口</b>：不切出口，测当前出口吞吐 + 各机场挂没挂（并行，~3s）——定位是节点慢还是机场挂。<br>
+      <b>测节点速度</b>：测当前出口节点吞吐。<br>
+      <b>测全部延迟</b>：各节点延迟（ms），连通=通、超时=挂。<br>
+      <b>测速历史</b>：最近 8 次测速记录（localStorage），点击任一测速按钮自动追加。
+    </div>
+  </div>
+  <!-- 延迟结果 + 测速历史 -->
+  <input id="delay-filter" placeholder="过滤节点…" style="margin-top:10px" autocomplete="off">
+  <div id="nodes" style="margin-top:10px; max-height:340px; overflow:auto"></div>
+  <div class="sec-title">测速历史</div>
+  <div id="speed-history" class="hist"><div class="empty">还没有测速记录</div></div>
+  <div class="hint">最近 6 次测速结果（存在浏览器本地），节点吞吐趋势一目了然。</div>
   <!-- 全局模式 -->
   <div style="margin-top:12px">
     <div style="font-size:13px;color:#666;margin-bottom:6px">全局模式（mihomo 分流方式）</div>
@@ -139,7 +162,7 @@
 </div>
 
 <div class="card">
-  <h2>出口与测速</h2>
+  <h2>出口管理</h2>
   <div style="font-size:13px;color:#666;margin-bottom:6px">当前出口</div>
   <div id="exit-now" class="hint">读取中…</div>
   <div class="modes" id="modes"><span class="empty">读取中…</span></div>
@@ -150,43 +173,6 @@
     「全部直连」等于临时关停代理。
   </div>
   <div id="msg"></div>
-
-  <div class="sec-title">节点延迟 / 下载测速</div>
-  <div style="display:flex; gap:8px; flex-wrap:wrap">
-    <button class="ghost" id="spd-fault">诊断出口（定位故障）</button>
-    <button class="ghost" id="speed-cur">测节点速度</button>
-    <button class="ghost" id="delay-all">测全部节点延迟</button>
-  </div>
-  <!-- 结果紧跟按钮（点击后无需滚动找结果） -->
-  <div id="spd-fault-msg" class="msg" style="margin-top:8px"></div>
-  <div id="speed-msg" class="msg" style="margin-top:8px"></div>
-  <div class="hint" style="margin-top:8px">
-    <b>诊断出口</b>：不切出口，测当前出口吞吐 + 各机场挂没挂（并行，~3s）——定位是节点慢还是机场挂。<br>
-<b>测节点速度</b>：测当前出口节点吞吐。
-    <b>测全部延迟</b>：各节点延迟（ms），挂=超时。结果支持过滤；每行「钉死」= 设为出口并记住（重启后保留）；点节点名展开详情。
-    <details style="margin-top:6px"><summary style="cursor:pointer;color:#3b82f6">诊断流程（点开）</summary>
-    <div style="margin-top:4px;line-height:1.6">
-      ① <b>诊断出口</b>：吞吐高→当前节点没问题，查别处；吞吐低+机场全挂→等恢复/换机场；吞吐低+有可用机场→切到可用机场→②<br>
-      ② <b>测节点速度</b>：切可用机场测吞吐；吞吐高→钉死该节点✓；吞吐低→机场内逐个测节点找最快，全慢则换机场回①<br>
-      ③ <b>测全部延迟</b>（辅助）：看哪些挂❌/哪些活✅，配合②先排除挂的，再对活的测吞吐
-    </div></details>
-  </div>
-  <div class="hint" style="margin-top:8px">
-    <b>测试端点</b>（机场抽风时测试目标本身不通，可换端点）：
-    <details style="margin-top:6px"><summary style="cursor:pointer;color:#3b82f6">自定义测试端点</summary>
-    <div style="margin-top:6px">
-      <input id="test-delay-url" placeholder="延迟测试 URL">
-      <input id="test-speed-url" placeholder="下载测速 URL（不要带 ?）">
-      <button class="mini ghost" id="test-url-save" style="margin-top:6px">保存测试端点</button>
-      <span class="hint" id="test-url-msg"></span>
-    </div></details>
-  </div>
-  <input id="delay-filter" placeholder="过滤节点…" style="margin-top:10px" autocomplete="off">
-  <div id="nodes" style="margin-top:10px; max-height:340px; overflow:auto"></div>
-
-  <div class="sec-title">测速历史</div>
-  <div id="speed-history" class="hist"><div class="empty">还没有测速记录</div></div>
-  <div class="hint">最近 6 次测速结果（存在浏览器本地），节点吞吐趋势一目了然。</div>
 </div>
 
 <div class="card">
