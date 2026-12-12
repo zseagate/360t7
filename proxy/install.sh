@@ -105,8 +105,6 @@ else
 	echo "  [dry] 追加保留条目到 /etc/sysupgrade.conf"
 fi
 
-<<<<<<< HEAD
-
 say "8. IPv6 NAT（fw3 不自动生成 masq_i6，手动写 /etc/firewall.user）"
 if [ "$DRY" -eq 0 ]; then
 	run printf '%s\n' "# IPv6 NAT（手动固化，fw3 不自动生成 masq_i6）" \
@@ -117,9 +115,55 @@ else
 	echo "  [dry] 追加 IPv6 NAT 到 /etc/firewall.user"
 fi
 
-=======
->>>>>>> origin/master
-say "8. 启动服务"
+say "9. BBR 拥塞控制"
+# BBR 由 turboacc 的 bbr_cca=1 启用（本固件 turboacc init 读 bbr_cca 键）；
+# sysctl.d 兜底固化，重启后仍生效。
+# 注意：本内核不支持运行时改 qdisc（写 fq 静默失败），fq_codel 下 BBR 照常工作
+if [ "$DRY" -eq 0 ]; then
+	run sh -c 'uci -q get turboacc.config.bbr_cca | grep -q 1 || uci set turboacc.config.bbr_cca=1'
+	run sh -c 'uci -q commit turboacc'
+	run printf '%s\n' "net.ipv4.tcp_congestion_control=bbr" > /etc/sysctl.d/99-bbr.conf
+	run sysctl -w net.ipv4.tcp_congestion_control=bbr
+	# 持久化：sysctl.d 文件加入 sysupgrade 保留清单，否则下次升级丢失（turboacc 的 bbr_cca 在 /etc/config 里本就保留）
+	run sh -c 'grep -qx /etc/sysctl.d/99-bbr.conf /etc/sysupgrade.conf 2>/dev/null || echo /etc/sysctl.d/99-bbr.conf >> /etc/sysupgrade.conf'
+	echo "  tcp_congestion_control = $(sysctl -n net.ipv4.tcp_congestion_control)（应为 bbr）"
+else
+	echo "  [dry] turboacc bbr_cca=1 + /etc/sysctl.d/99-bbr.conf"
+fi
+
+say "10. 卸载服务菜单里不需要的 LuCI 应用"
+# 只清「服务」菜单里的应用（PassWall 等），保留：
+#   luci-app-firewall（核心）、luci-app-turboacc（BBR 载体）、代理管理（本脚本装的）
+# ⚠️ NEVER 动 firewall.@zone[0].device 里的 mihomo0（清理服务时它必须留着）
+if [ "$DRY" -eq 0 ]; then
+	APPS="luci-app-arpbind luci-app-autoreboot luci-app-ddns luci-app-ddnsto \
+luci-app-eqos luci-app-filetransfer luci-app-mwan3 luci-app-oaf \
+luci-app-passwall luci-app-serverchan luci-app-syncdial luci-app-ttyd \
+luci-app-upnp luci-app-zerotier"
+	I18NS="luci-i18n-arpbind-zh-cn luci-i18n-autoreboot-zh-cn luci-i18n-ddns-zh-cn \
+luci-i18n-ddns-en luci-i18n-ddnsto-zh-cn luci-i18n-eqos-zh-cn \
+luci-i18n-filetransfer-zh-cn luci-i18n-mwan3-zh-cn luci-i18n-mwan3-en \
+luci-i18n-oaf-zh-cn luci-i18n-passwall-zh-cn luci-i18n-ttyd-zh-cn \
+luci-i18n-upnp-zh-cn luci-i18n-upnp-en luci-i18n-zerotier-zh-cn"
+	run opkg remove --force-removal-of-dependent-packages $APPS $I18NS
+	# 清残留：防火墙 include / 配置 / LuCI lua 与 view
+	run sh -c 'for s in zerotier miniupnpd passwall passwall_server; do uci -q delete firewall.$s; done; uci -q commit firewall'
+	run rm -f /etc/config/arpbind /etc/config/autoreboot /etc/config/ddns \
+		/etc/config/ddnsto /etc/config/eqos /etc/config/filetransfer \
+		/etc/config/mwan3 /etc/config/oaf /etc/config/passwall \
+		/etc/config/passwall_server /etc/config/serverchan \
+		/etc/config/syncdial /etc/config/upnpd /etc/config/zerotier
+	run rm -rf /usr/lib/lua/luci/controller/{arpbind,autoreboot,ddns,ddnsto,eqos,filetransfer,mwan3,oaf,passwall,serverchan,syncdial,ttyd,upnp,zerotier}.lua \
+		/usr/lib/lua/luci/view/{arpbind,autoreboot,ddns,ddnsto,eqos,filetransfer,mwan3,oaf,passwall,serverchan,syncdial,ttyd,upnp,zerotier} \
+		/www/luci-static/resources/view/{arpbind,autoreboot,ddns,ddnsto,eqos,filetransfer,mwan3,oaf,passwall,serverchan,syncdial,ttyd,upnp,zerotier}
+	run rm -f /tmp/luci-indexcache
+	run /etc/init.d/uhttpd restart
+	echo "  剩余 luci-app: $(opkg list-installed | grep 'luci-app' | awk '{print $1}' | tr '\n' ' ')"
+else
+	echo "  [dry] 卸载服务菜单应用 + 清残留"
+fi
+
+say "11. 启动服务"
 run /etc/init.d/mihomo enable
 run /etc/init.d/firewall reload
 run /etc/init.d/dnsmasq restart

@@ -101,9 +101,16 @@ ssh root@192.168.9.1 'sh /tmp/proxy/install.sh'
 5. `dnsmasq` 设 `noresolv=1` + `server=127.0.0.1#1053`（**注意是 `add_list`，见坑 2**）+ 显式下发 DHCP option 6（`dhcp.lan.dhcp_option=6,192.168.9.1`）；
 6. `mihomo0` 加入 LAN 防火区域（**代理开/关都不可删**，清理服务时 NEVER 动 `firewall.@zone[0].device` 里的 mihomo0）；
 7. 写 `/etc/sysupgrade.conf` 保留清单；
-8. 启动服务；
-9. 首次拉取广告规则；
-10. 加 cron（每周一 4:00 备份 KEEP=7、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗）；删固件自带 coremark cron。
+8. **IPv6 NAT**：fw3 不自动生成 masq_i6，手动写 `/etc/firewall.user` 的 `ip6tables` 规则（见坑 14）；
+9. **BBR 拥塞控制**：`turboacc.config.bbr_cca=1`（turboacc init 读此键，开机自启即启用）+
+   `/etc/sysctl.d/99-bbr.conf` 兜底固化（并写入 sysupgrade.conf 保留清单，否则下次升级丢失）。
+   注意：本内核不支持运行时改 qdisc（写 `fq` 静默失败），`fq_codel` 下 BBR 照常工作；
+10. **卸载服务菜单里不需要的 LuCI 应用**（PassWall/ddns/mwan3/upnp 等 14 个 + 语言包），
+    保留 `luci-app-firewall`（核心）、`luci-app-turboacc`（BBR 载体）、代理管理；
+    同时清残留（防火墙 include / `/etc/config` 配置 / LuCI lua 与 view）；
+11. 启动服务；
+12. 首次拉取广告规则；
+13. 加 cron（每周一 4:00 备份 KEEP=7、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗）；删固件自带 coremark cron。
 
 ---
 
@@ -278,7 +285,6 @@ tun:
 **定期更新列表**（`chinaip-update.sh`，cron 每周一 04:50）：
 
 ```sh
-<<<<<<< HEAD
 chinaip-update             # 下载→合并(v4+v6)→校验→落盘→重生成 config→重启 mihomo
 chinaip-update --check     # 只测 v4/v6 源可用性
 chinaip-update --status    # 当前条数与上次结果
@@ -289,16 +295,6 @@ chinaip-update --status    # 当前条数与上次结果
 - `china_ip_list.txt`、`chinaip-update.sh` 均已加入 `/etc/sysupgrade.conf` 保留清单。
 
 > ⚠️ v4 段来自 `17mon/china_ip_list`，v6 段来自 `gaoyifan/china-operator-ip/china6.txt`；两段独立下载、合并去重后写入。
-=======
-chinaip-update             # 下载→校验(≥5000条)→落盘→重生成 config→重启 mihomo
-chinaip-update --check     # 只测源可用性
-chinaip-update --status    # 当前条数与上次结果
-```
-
-- 内容无变化时**跳过不重启**（避免无谓断流）；
->>>>>>> origin/master
-- 结果写 `/etc/mihomo/chinaip.state`（`时间|状态|条数|来源|说明`）；
-- `china_ip_list.txt`、`chinaip-update.sh` 均已加入 `/etc/sysupgrade.conf` 保留清单。
 
 > ⚠️ 改完信道/带宽不需要重跑此表；只有当国内 IP 段变化（运营商新增段）时才需要更新。
 
@@ -423,12 +419,10 @@ metacubexd v1.278.1 的 `wRaCi-60.js` 在**没有配置 endpoint** 时有两个 
 10. **地区误匹配**：判断某个地区有没有节点时，只匹配 `name:` 行，否则 URL 里的 `de`/`uk` 会造成误判。
 11. **固件无 `setsid`**：cgi-bin 里后台命令用 `setsid` 会 `not found`，**从未执行**（adblock 更新、订阅增删后重启等都静默失效）；改用 **`nohup`**。
 12. **升级内核空间坑**：**运行中的 mihomo 进程持有旧内核文件，`rm` 后空间不释放**（`exe=/usr/bin/mihomo.old (deleted)`），overlay 仍满 → 必须先 `mihomo stop` 释放空间才能替换（升级短暂断代理 1-2 分钟）。
-<<<<<<< HEAD
 13. **面板版本标签**（metacubexd `index.html` 注入）：匹配版本号时**必须跳过 `script/style` 内文本**
-14. **IPv6 NAT 缺失**：fw3 不自动生成 masq_i6，需手动写 `/etc/firewall.user` 的 `ip6tables` 规则；`iptables` 对 IPv6 地址掩码报 `invalid mask '48'`，**必须用 `ip6tables`**。部署时 install.sh 已固化此步，手工改过则下次重装可能丢失。
-=======
-13. **面板版本标签**（metacubexd `index.html` 注入）：匹配版本号时**必须跳过 `script/style` 内文本**（否则 `Version:"1.276.0"` 在 config script 里被误扫）；面板有 service worker 缓存，改后需**硬刷新**。
->>>>>>> origin/master
+    （否则 `Version:"1.276.0"` 在 config script 里被误扫）；面板有 service worker 缓存，改后需**硬刷新**。
+14. **IPv6 NAT 缺失**：fw3 不自动生成 masq_i6，需手动写 `/etc/firewall.user` 的 `ip6tables` 规则；
+    `iptables` 对 IPv6 地址掩码报 `invalid mask '48'`，**必须用 `ip6tables`**。部署时 install.sh 已固化此步。
 
 ---
 

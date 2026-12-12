@@ -1,9 +1,9 @@
 # 两台 360T7 组 802.11s Mesh + 同 SSID 无缝漫游（跨房间无线回程）
 
-> **当前状态**：两台 360T7（bleachwrt mini 24.10.5 / 内核 6.18.65），网段 `192.168.9.0/24`
-> （客厅 `.1` 主路由 PPPoE，卧室 `.2` 哑 AP）。回程走 **5G(radio1) 802.11s mesh**
-> （ch149/HE80，回程 1200.9Mbps 双流），2.4G(radio0) 两台纯给客户端（ch6/HT20）。
-> 叠加 **mihomo 代理 + 广告拦截 + 中文管理页**（纯 TUN 模式）。详见下方更新记录。
+> **当前状态**：客厅 360T7（bleachwrt mini **R26.12.10** / 内核 6.18.67）单机运行，网段 `192.168.9.0/24`
+> （`.1` 主路由 PPPoE；卧室 AP 2026-12-09 起停用）。5G ch149/HE80 纯 AP，叠加
+> **mihomo 代理 + 广告拦截 + 中文管理页**（纯 TUN 模式）+ **BBR** 拥塞控制。
+> 详见下方更新记录。
 
 > 实战记录：用两台 360 T7 路由器（MediaTek Filogic MT7981，OpenWrt 24.10 / bleachwrt mini），
 > 通过 **802.11s mesh 无线回程**打通客厅与卧室，全屋同一副 SSID，手机拿在手里无缝漫游。
@@ -13,10 +13,10 @@
 > 纯 TUN 模式，不需要 firewall4。
 
 - 作者：zseagate
-- 日期：2026-12-11
-- 设备：360 T7 × 2
-- 固件：bleachwrt mini（OpenWrt 24.10.5，`mediatek/filogic`，内核 6.18.65）
-- 固件下载：[v2026.12.02 release](https://github.com/zseagate/360t7-mesh/releases/tag/v2026.12.02)
+- 日期：2026-12-13
+- 设备：360 T7 × 2（卧室 AP 已停用，现单机运行）
+- 固件：bleachwrt mini R26.12.10（OpenWrt 24.10.5，`mediatek/filogic`，内核 6.18.67；镜像见 `firmware/`）
+- 固件下载：[v2026.12.02 release](https://github.com/zseagate/360t7-mesh/releases/tag/v2026.12.02)（更新版镜像直接放仓库 `firmware/`）
 
 ---
 
@@ -24,6 +24,7 @@
 
 | 日期 | 内容 |
 |---|---|
+| 2026-12-13 | **固件升级事故 + 全新恢复 + install.sh 增强**：① 网页 sysupgrade 选"保留配置"仍丢配置——升级写入中断（mihomo 内核截断成 36MB、运维脚本/网段/PPPoE 全丢）；靠升级前 LuCI 全量备份（含完整 57MB 内核）全新恢复。教训：**升级前先生成备份**、优先 SSH `sysupgrade`、升级后跑验收清单；② 固件升 R26.12.10（内核 6.18.67），固件镜像入仓库 `firmware/`；③ **install.sh 新增第 9 步 BBR**（turboacc `bbr_cca=1` + `/etc/sysctl.d/99-bbr.conf` 并写入 sysupgrade.conf；本内核不支持运行时改 qdisc，fq_codel 下 BBR 照常工作）与第 10 步**服务菜单清理**（卸 PassWall 等 14 个应用+语言包，保留 firewall/turboacc，清残留；LuCI 服务菜单现只剩「代理管理」） |
 | 2026-12-11 | **出厂重置重建**：路由器恢复出厂后从零部署代理全套（mihomo v1.19.34 + 5 订阅 + 96,199 条广告规则）；`install.sh` 补 DHCP DNS option 6（显式下发 192.168.9.1 给客户端）；cron 备份改周一 4:00 + KEEP=7；LuCI 服务菜单精简至只剩「代理管理」；2.4G 定 ch6/HT20（避开自家 D1 同频 + 打印机 11n 兼容）；**防火墙坑：清理服务时误删 mihomo0 出 zone → 代理开启后客户端断网**（已修复 + 记入约束） |
 | 2026-12-09 | **订阅详情补全（已用/总量/剩余/到期）**：订阅列表每行显示 `已用 X / 总量（N%）｜剩余 Y｜到期 日期（N 天）`；根因是 `Matcha_Network` 订阅为 301 跳转，`curl` 没加 `-L` 拿不到 `subscription-userinfo` 头（误以为是机场不提供）；加 `-L` 后 5 个订阅全部有数据，另加 10 分钟缓存（首次 6-7 秒 → 之后 0.5 秒），新增订阅同样立即显示 |
 | 2026-12-09 | **备份可下载/恢复 + 互斥默认关闭**：管理页备份列表加「下载/恢复」（恢复后台执行、约 10-20 秒、自动按代理状态对齐 DNS，且不会把管理页回退成旧版）；备份排除机场缓存后「内容去重」真正生效（之前 provider 每小时重写导致天天新备份）；卧室 AP 停用后 `mihomo-switch` 双机互斥改为 `peer-check` 标记开关（默认不探测，省 3 秒）；管理页「恢复」实测通过。另：Turbo ACC DNS 守卫补丁（`scripts/patch-turboacc-dns.sh`） |
