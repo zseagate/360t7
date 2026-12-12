@@ -389,7 +389,7 @@ async function loadProxy() {
     const dis = !j.enabled;
     $('modes').style.opacity = dis ? 0.4 : 1;
     $('modes').style.pointerEvents = dis ? 'none' : 'auto';
-    ['adb-toggle','adb-update','delay-all','speed-cur','spd-fault'].forEach(id => $(id).disabled = dis);
+    ['adb-toggle','adb-update','delay-all','speed-cur','spd-fault',].forEach(id => $(id).disabled = dis);
   } catch (e) {
     $('proxy-status').textContent = '读取失败：' + e;
   }
@@ -1065,7 +1065,7 @@ async function pinNode(name) {
 async function testSpeed(name, btn) {
   const msg = $('speed-msg');
   if (btn) { btn.disabled = true; btn.textContent = '测速中…'; }
-  msg.textContent = '正在测速 ' + (name || '当前出口') + '（会临时切换节点）…';
+  msg.textContent = '正在测速 ' + (name || '当前出口') + '…';
   msg.className = 'msg';
   try {
     const j = await api('?speed=1' + (name ? '&node=' + encodeURIComponent(name) : ''));
