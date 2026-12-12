@@ -141,6 +141,7 @@
 <div class="card">
   <h2>出口与测速</h2>
   <div style="font-size:13px;color:#666;margin-bottom:6px">当前出口</div>
+  <div id="exit-now" class="hint">读取中…</div>
   <div class="modes" id="modes"><span class="empty">读取中…</span></div>
   <div class="hint">
     默认锁定单一地区（如「香港」），只在该地区内换节点，<b>出口国家不变</b>，不容易触发风控。<br>
@@ -321,6 +322,17 @@ const MODE_LABEL = {
   'DIRECT': '全部直连（关停）'
 };
 
+async function loadExitNow() {
+  try {
+    const j = await api('?exitip=1');
+    if (j.proxy && j.proxy !== '-') {
+      const sub = j.proxy_sub ? ' <span class="ok">[' + j.proxy_sub + ']</span>' : '';
+      $('exit-now').innerHTML = '<b class="ok">' + fmtIp2(j.proxy) + '</b>' + sub;
+    } else {
+      $('exit-now').innerHTML = '<span class="err">代理未开启</span>';
+    }
+  } catch (e) { $('exit-now').textContent = '读取失败'; }
+}
 async function loadModes() {
   try {
     const j = await api('?mode=1');
@@ -1147,7 +1159,7 @@ $('adb-update').onclick = async () => {
 
 // ---- 初始化 ----
 renderHist();
-loadInfo(); loadList(); loadModes(); loadAdblock(); loadProxy(); loadStatus(); loadRules();
+loadInfo(); loadList(); loadModes(); loadExitNow(); loadAdblock(); loadProxy(); loadStatus(); loadRules();
 loadBackups(); loadTestUrls(); loadNodeStats(); loadRegions(); loadConnections();
 setInterval(() => { loadStatus(); loadRules(); }, 60000);
 </script>
