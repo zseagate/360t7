@@ -884,7 +884,7 @@ async function loadTestUrls() {
     $('test-speed-url').value = j.speed || '';
   } catch (e) {}
 }
-$('test-url-save').onclick = async () => {
+const _tus = $('test-url-save'); if (_tus) _tus.onclick = async () => {
   const d = $('test-delay-url').value.trim(), s = $('test-speed-url').value.trim();
   if (!d || !s) { $('test-url-msg').textContent = '两个链接都要填'; return; }
   const j = await api(null, 'action=testurl&url=' + encodeURIComponent(d) + '&v=' + encodeURIComponent(s));
