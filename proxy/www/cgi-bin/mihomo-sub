@@ -440,6 +440,8 @@ proxy=1)
 adblock=1)
 	en=$(cat /etc/mihomo/adblock.enabled 2>/dev/null || echo 1)
 	[ "$en" = "0" ] || en=1
+	# 代理关闭时 mihomo 未运行，广告拦截不生效，显示"关"
+	if [ -f /etc/mihomo/disabled ]; then en=0; fi
 	rules=/etc/mihomo/rules/anti-ad.txt
 	cnt=0; upd="-"
 	[ -f "$rules" ] && { cnt=$(wc -l < "$rules" 2>/dev/null || echo 0); upd=$(date -r "$rules" '+%F %H:%M' 2>/dev/null || echo -); }
