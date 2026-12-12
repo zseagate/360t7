@@ -341,7 +341,7 @@ async function loadModes() {
       sec.appendChild(lab);
       for (const g of list) {
         const b = document.createElement('button');
-        b.className = 'ghost' + (g === j.mode ? ' on' : '');
+        b.className = 'ghost' + (g === sj.mode ? ' on' : '');
         b.textContent = bk.name(g);
         b.onclick = () => switchMode(g);
         sec.appendChild(b);
@@ -431,9 +431,9 @@ async function loadStatus() {
     }
     $('st-status').innerHTML = line;
     // 全局模式高亮
-    if (j.mode) {
+    if (sj.mode) {
       ['mode-rule','mode-global'].forEach(id => $(id).className = 'mini ghost');
-      const mb = $('mode-' + j.mode);
+      const mb = $('mode-' + sj.mode);
       if (mb) mb.className = 'mini on';
     }
   } catch (e) {
