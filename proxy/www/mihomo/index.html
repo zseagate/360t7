@@ -454,7 +454,8 @@ $('exitip-btn').onclick = async () => {
     const direct = j.direct === '-' ? '<span class="hint">代理开启中（TUN 捕获本机流量，直连不适用）</span>'
       : '<b>' + fmt2(j.direct) + '</b>';
     const proxy = j.proxy === '-' ? '<span class="err">代理未开启</span>' : '<b>' + fmt2(j.proxy) + '</b>';
-    el.innerHTML = '直连出口：' + direct + ' ｜ 代理出口：' + proxy;
+    const sub = j.proxy_sub ? ' <span class="hint">[' + j.proxy_sub + ']</span>' : '';
+    el.innerHTML = '直连出口：' + direct + ' ｜ 代理出口：' + proxy + sub;
     el.className = 'msg ok';
   } catch (e) { el.textContent = '失败：' + e; el.className = 'msg err'; }
 };
