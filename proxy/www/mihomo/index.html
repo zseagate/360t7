@@ -341,7 +341,7 @@ async function loadModes() {
       sec.appendChild(lab);
       for (const g of list) {
         const b = document.createElement('button');
-        b.className = 'ghost' + (g === sj.mode ? ' on' : '');
+        b.className = 'ghost' + (g === j.mode ? ' on' : '');
         b.textContent = bk.name(g);
         b.onclick = () => switchMode(g);
         sec.appendChild(b);
