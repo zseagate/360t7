@@ -13,6 +13,19 @@ start_service() {
 	[ -f /etc/mihomo/disabled ] && { logger -t mihomo "disabled by /etc/mihomo/disabled, skip start"; return 2; }
 	[ -x "$PROG" ] || { logger -t mihomo "binary missing"; return 1; }
 	[ -f "$CONF" ] || { logger -t mihomo "config missing"; return 1; }
+
+	# DNS 链对齐：固件升级/重启后 procd 自动启动 mihomo，但出厂 noresolv=0。
+	# 这里幂等对齐——若已对齐则跳过，否则设 noresolv=1 + server=127.0.0.1#1053。
+	cur_noresolv=$(uci -q get dhcp.@dnsmasq[0].noresolv)
+	if [ "$cur_noresolv" != "1" ]; then
+		uci set dhcp.@dnsmasq[0].noresolv='1'
+		uci -q del_list dhcp.@dnsmasq[0].server='127.0.0.1#1053' 2>/dev/null
+		uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#1053'
+		uci commit dhcp
+		/etc/init.d/dnsmasq restart >/dev/null 2>&1
+		logger -t mihomo "DNS 链已对齐（noresolv=1, server=127.0.0.1#1053）"
+	fi
+
 	procd_open_instance
 	# 限制 Go 堆，避免在 256MB 设备上被内核 OOM 杀（实测曾被杀 7 次）
 	procd_set_param env GOGC=40 GOMEMLIMIT=80MiB
