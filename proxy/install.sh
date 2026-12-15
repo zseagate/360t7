@@ -159,8 +159,12 @@ luci-i18n-upnp-zh-cn luci-i18n-upnp-en luci-i18n-zerotier-zh-cn"
 	run rm -f /tmp/luci-indexcache
 	run /etc/init.d/uhttpd restart
 	echo "  剩余 luci-app: $(opkg list-installed | grep 'luci-app' | awk '{print $1}' | tr '\n' ' ')"
+	# 基础服务包清理（单路由不需要；luci-app 卸载不会带上它们）
+	run opkg remove --force-removal-of-dependent-packages mwan3 haproxy appfilter \
+		ddns-scripts ddns-scripts-services ddnsto miniupnpd-iptables smartdns ttyd zerotier 2>/dev/null || true
+	run killall ttyd 2>/dev/null || true
 else
-	echo "  [dry] 卸载服务菜单应用 + 清残留"
+	echo "  [dry] 卸载服务菜单应用 + 基础包 + 清残留"
 fi
 
 say "11. 启动服务"
@@ -179,8 +183,8 @@ if [ "$DRY" -eq 0 ]; then
 	grep -q 'adblock-update'  /etc/crontabs/root 2>/dev/null || echo "30 4 * * * /usr/sbin/adblock-update >/dev/null 2>&1" >> /etc/crontabs/root
 	grep -q 'chinaip-update'  /etc/crontabs/root 2>/dev/null || echo "50 4 * * 1 /usr/sbin/chinaip-update >/dev/null 2>&1" >> /etc/crontabs/root
 	grep -q 'wan-watchdog'    /etc/crontabs/root 2>/dev/null || echo "* * * * * /usr/bin/wan-watchdog.sh" >> /etc/crontabs/root
-	# 删固件自带 coremark cron
-	sed -i '/coremark/d' /etc/crontabs/root 2>/dev/null || true
+	# 删固件自带 coremark cron 与旧 mesh 时代的 roam-stats cron（单机后已无意义）
+	sed -i '/coremark/d; /roam-stats/d' /etc/crontabs/root 2>/dev/null || true
 	/etc/init.d/cron restart
 	echo "  已添加：周一 4:00 备份（KEEP=7）、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗"
 fi

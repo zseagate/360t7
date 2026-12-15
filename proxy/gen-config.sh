@@ -99,11 +99,7 @@ cat <<'STATIC3'
 dns:
   enable: true
   listen: 0.0.0.0:1053
-<<<<<<< HEAD
   ipv6: true
-=======
-  ipv6: false
->>>>>>> origin/master
   enhanced-mode: redir-host
   default-nameserver:
     - 223.5.5.5

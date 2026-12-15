@@ -108,6 +108,7 @@ ssh root@192.168.9.1 'sh /tmp/proxy/install.sh'
 10. **卸载服务菜单里不需要的 LuCI 应用**（PassWall/ddns/mwan3/upnp 等 14 个 + 语言包），
     保留 `luci-app-firewall`（核心）、`luci-app-turboacc`（BBR 载体）、代理管理；
     同时清残留（防火墙 include / `/etc/config` 配置 / LuCI lua 与 view）；
+    再卸单路由不需要的基础包（mwan3/haproxy/appfilter/ddns-scripts/ddnsto/miniupnpd/smartdns/ttyd/zerotier）；
 11. 启动服务；
 12. 首次拉取广告规则；
 13. 加 cron（每周一 4:00 备份 KEEP=7、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗）；删固件自带 coremark cron。
