@@ -110,8 +110,11 @@ ssh root@192.168.9.1 'sh /tmp/proxy/install.sh'
     同时清残留（防火墙 include / `/etc/config` 配置 / LuCI lua 与 view）；
     再卸单路由不需要的基础包（mwan3/haproxy/appfilter/ddns-scripts/ddnsto/miniupnpd/smartdns/ttyd/zerotier）；
 11. 启动服务；
-12. 首次拉取广告规则；
-13. 加 cron（每周一 4:00 备份 KEEP=7、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗）；删固件自带 coremark cron。
+12. **部署 metacubexd 节点面板**（`:9090/ui/`，已有则跳过）：镜像下载 compressed-dist.tgz →
+    解压到 `/etc/mihomo/ui` → 放 `connect.html` 免登录页 → 注入版本标签 → 打 UI 补丁（`?secret=`
+    直连 + Core 版本号）→ 重启 mihomo。下载失败不阻断安装，可稍后手动补装；
+13. 首次拉取广告规则；
+14. 加 cron（每周一 4:00 备份 KEEP=7、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗）；删固件自带 coremark cron。
 
 ---
 
@@ -182,26 +185,28 @@ GET /cgi-bin/mihomo-sub?delay=1
 GET /cgi-bin/mihomo-sub?speed=1[&node=<节点名>][&bytes=N]
 ```
 
-### 可选：安装节点面板（metacubexd）
+### 节点面板（metacubexd，install.sh 第 12 步自动装）
 
-管理页顶部有"打开面板（自动登录）"，也支持单独访问 `:9090/ui/`。安装看下面。
-
-面板版本标签（`proxy/panel-version-tag.html`）：把文件内容插入面板 `index.html` 的 `</body>` 前，
-重启核心下方版本号前会显示「代理引擎」（内核）/「网页界面」（面板）标签。**改后需硬刷新**
-（面板有 service worker 缓存）；匹配已跳过 `script/style` 内文本（防误扫 config 里的版本号）。
-
-`install.sh` 不包含面板静态文件（约 8MB），需要的话单独装：
+管理页顶部有"打开面板（自动登录）"，也支持单独访问 `:9090/ui/`。`install.sh` 会自动装：
+镜像下载 compressed-dist.tgz（gh-proxy.com / ghproxy.net 兜底，路由器直连 GitHub 不通）→ 解压
+到 `/etc/mihomo/ui` → 放 `connect.html` → 注入版本标签 → 跑 `apply-ui-patch.sh` → 重启 mihomo。
+已有面板则整步跳过；下载失败不阻断安装，可手动补装：
 
 ```sh
 cd /tmp && \
-curl -L -o mcd.tgz https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz && \
-mkdir -p /etc/mihomo/ui && tar xzf mcd.tgz -C /etc/mihomo/ui && \
-/etc/init.d/mihomo restart
+curl -sL -o mcd.tgz https://gh-proxy.com/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz && \
+gzip -t mcd.tgz && mkdir -p /etc/mihomo/ui && tar xzf mcd.tgz -C /etc/mihomo/ui && \
+cp <仓库>/proxy/panel-connect.html /etc/mihomo/ui/connect.html && \
+sh <仓库>/proxy/apply-ui-patch.sh && /etc/init.d/mihomo restart
 ```
 
 `config.yaml` 里的 `external-ui: ui` 已指向该目录，重启后访问 `http://<路由器IP>:9090/ui/`。
 
-**免手填登录**：仓库里的 `www/panel-connect.html` 要放到 `/etc/mihomo/ui/connect.html`，
+面板版本标签（`proxy/panel-version-tag.html`，install.sh 自动注入到 `index.html` 的 `</body>` 前）：
+重启核心下方版本号前会显示「代理引擎」（内核）/「网页界面」（面板）标签。**改后需硬刷新**
+（面板有 service worker 缓存）；匹配已跳过 `script/style` 内文本（防误扫 config 里的版本号）。
+
+**免手填登录**：`connect.html`（install.sh 从 `proxy/panel-connect.html` 复制过去），
 管理页的「打开面板」链接会自动带上后端地址和 secret 指向它：
 
 ```

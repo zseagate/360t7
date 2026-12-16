@@ -173,6 +173,48 @@ run /etc/init.d/firewall reload
 run /etc/init.d/dnsmasq restart
 run /etc/init.d/mihomo restart
 
+say "12. 部署 metacubexd 节点面板（已有则跳过）"
+# external-ui: ui 已在 gen-config.sh 里指向 /etc/mihomo/ui；面板装好后 :9090/ui/ 可用
+if [ -f /etc/mihomo/ui/index.html ]; then
+	echo "  面板已存在，跳过"
+else
+	ok=0
+	for u in \
+		"https://gh-proxy.com/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz" \
+		"https://ghproxy.net/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz"; do
+		if curl -sL -m 120 -o /tmp/mcd.tgz "$u" 2>/dev/null && gzip -t /tmp/mcd.tgz 2>/dev/null; then
+			ok=1
+			echo "  下载成功: $u"
+			break
+		fi
+	done
+	if [ "$ok" -ne 1 ]; then
+		echo "  [warn] 面板下载失败，跳过（可稍后手动装，见 proxy/README）"
+	else
+		run mkdir -p /etc/mihomo/ui
+		run tar xzf /tmp/mcd.tgz -C /etc/mihomo/ui
+		run cp "$SRC/panel-connect.html" /etc/mihomo/ui/connect.html
+		# 版本标签注入到 </body> 前（幂等：已注入则跳过；需硬刷新，SW 缓存）
+		if [ -f "$SRC/panel-version-tag.html" ] && grep -q '</body>' /etc/mihomo/ui/index.html 2>/dev/null; then
+			grep -q '版本标识' /etc/mihomo/ui/index.html 2>/dev/null || \
+				awk -v tf="$SRC/panel-version-tag.html" '
+					/<\/body>/ && !ins {
+						ins = 1
+						while ((getline line < tf) > 0) print line
+						close(tf)
+					}
+					{ print }' /etc/mihomo/ui/index.html > /etc/mihomo/ui/index.html.new &&
+				mv /etc/mihomo/ui/index.html.new /etc/mihomo/ui/index.html
+			echo "  已注入版本标签"
+		fi
+		# 修补面板 JS（?secret= 直连 + Core 版本号），升级后需重跑
+		run sh /usr/sbin/apply-ui-patch.sh
+		run rm -f /tmp/mcd.tgz
+		run /etc/init.d/mihomo restart
+		echo "  面板就绪: http://<路由器IP>:9090/ui/（connect.html 免登录）"
+	fi
+fi
+
 say "9. 初始化广告规则（需要外网）"
 # mihomo 刚重启时 API/DNS 可能还没就绪，失败不阻断后续步骤
 run /usr/sbin/adblock-update || echo "  [warn] 广告规则更新失败，保留旧规则"
