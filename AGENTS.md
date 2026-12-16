@@ -814,6 +814,11 @@ mihomo-backup clean           # 只做轮转清理
 - **无线**（commit 持久化）：radio0 = `greenzx_2.4G`/psk2/`03513572526`/ch6/HT20/txpower 27；radio1 = `greenzx_5G`/psk2/同密码/ch149/HE80/txpower 29。2.4G 定 ch6 是因为 ch1 有自家 D1 中继同频干扰（12-09 结论），HT20 是因为打印机（DeskJet 5820）是 11n 设备。
 - **服务精简**（卸载 LuCI 应用，不动 luci 核心）：ddns/eqos/filetransfer/oaf/serverchan/arpbind/autoreboot/appfilter/ddnsto/passwall/upnp；删残留 init 脚本 + 配置 + 防火墙 include + LuCI controller/view/model 文件；清 `/tmp/luci-indexcache` + 重启 uhttpd。LuCI 服务菜单只剩「代理管理」。
 - **DHCP DNS**：显式添加 `dhcp.lan.dhcp_option="6,192.168.9.1"`，确保客户端拿到路由器 DNS。
+- **metacubexd 面板已并入 install.sh**（2026-12-16）：第 12 步自动下载解压面板（gh-proxy/ghproxy
+  镜像，失败时重启 mihomo 让内核自动下载兜底）+ 复制 `connect.html` + 注入版本标签 + 跑
+  `apply-ui-patch.sh`；已有面板则只补三件套。⚠️ 面板大版本升级后 `apply-ui-patch.sh` 的
+  minified 模式可能不匹配（会告警），connect.html 免登录不受影响；overlay 紧时三份面板备份
+  别留在 `/etc/mihomo/`（每份约 3MB）。
 
 ### 踩坑记录（本次）
 
