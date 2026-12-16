@@ -173,10 +173,10 @@ run /etc/init.d/firewall reload
 run /etc/init.d/dnsmasq restart
 run /etc/init.d/mihomo restart
 
-say "12. 部署 metacubexd 节点面板（已有则跳过）"
+say "12. 部署 metacubexd 节点面板（:9090/ui/）"
 # external-ui: ui 已在 gen-config.sh 里指向 /etc/mihomo/ui；面板装好后 :9090/ui/ 可用
 if [ -f /etc/mihomo/ui/index.html ]; then
-	echo "  面板已存在，跳过"
+	echo "  面板已存在，跳过下载"
 else
 	ok=0
 	for u in \
@@ -188,31 +188,51 @@ else
 			break
 		fi
 	done
-	if [ "$ok" -ne 1 ]; then
-		echo "  [warn] 面板下载失败，跳过（可稍后手动装，见 proxy/README）"
-	else
+	if [ "$ok" -eq 1 ]; then
 		run mkdir -p /etc/mihomo/ui
 		run tar xzf /tmp/mcd.tgz -C /etc/mihomo/ui
-		run cp "$SRC/panel-connect.html" /etc/mihomo/ui/connect.html
-		# 版本标签注入到 </body> 前（幂等：已注入则跳过；需硬刷新，SW 缓存）
-		if [ -f "$SRC/panel-version-tag.html" ] && grep -q '</body>' /etc/mihomo/ui/index.html 2>/dev/null; then
-			grep -q '版本标识' /etc/mihomo/ui/index.html 2>/dev/null || \
+		run rm -f /tmp/mcd.tgz
+	else
+		# 镜像都失败：重启 mihomo 让内核自带的「UI 目录为空时自动下载」兜底（实测有效）
+		echo "  [info] 镜像下载失败，重启 mihomo 让内核自动下载面板…"
+		[ -d /etc/mihomo/ui ] || run mkdir -p /etc/mihomo/ui
+		run /etc/init.d/mihomo restart
+		if [ "$DRY" -eq 0 ]; then
+			i=0
+			while [ ! -f /etc/mihomo/ui/index.html ] && [ "$i" -lt 60 ]; do
+				sleep 1; i=$((i + 1))
+			done
+		fi
+		[ -f /etc/mihomo/ui/index.html ] || echo "  [warn] 面板下载失败，可稍后手动装（见 proxy/README）"
+	fi
+fi
+# 自定义三件套（幂等：有面板就补齐，与是否刚下载无关）
+# ① connect.html 免登录页 ② 版本标签（</body> 前，SW 缓存需硬刷新）③ UI 补丁
+if [ -f /etc/mihomo/ui/index.html ]; then
+	run cp -f "$SRC/panel-connect.html" /etc/mihomo/ui/connect.html
+	if [ -f "$SRC/panel-version-tag.html" ] && grep -q '</body>' /etc/mihomo/ui/index.html 2>/dev/null; then
+		if grep -q '版本标识' /etc/mihomo/ui/index.html 2>/dev/null; then
+			echo "  版本标签已存在"
+		else
+			if [ "$DRY" -eq 0 ]; then
 				awk -v tf="$SRC/panel-version-tag.html" '
 					/<\/body>/ && !ins {
 						ins = 1
 						while ((getline line < tf) > 0) print line
 						close(tf)
 					}
-					{ print }' /etc/mihomo/ui/index.html > /etc/mihomo/ui/index.html.new &&
-				mv /etc/mihomo/ui/index.html.new /etc/mihomo/ui/index.html
+					{ print }' /etc/mihomo/ui/index.html > /etc/mihomo/ui/index.html.tmp &&
+					mv /etc/mihomo/ui/index.html.tmp /etc/mihomo/ui/index.html
+			else
+				echo "  [dry] 注入版本标签"
+			fi
 			echo "  已注入版本标签"
 		fi
-		# 修补面板 JS（?secret= 直连 + Core 版本号），升级后需重跑
-		run sh /usr/sbin/apply-ui-patch.sh
-		run rm -f /tmp/mcd.tgz
-		run /etc/init.d/mihomo restart
-		echo "  面板就绪: http://<路由器IP>:9090/ui/（connect.html 免登录）"
 	fi
+	# 修补面板 JS（?secret= 直连 + Core 版本号）；面板大版本升级后模式可能不匹配，脚本会告警
+	run sh /usr/sbin/apply-ui-patch.sh
+	run /etc/init.d/mihomo restart
+	echo "  面板就绪: http://<路由器IP>:9090/ui/（connect.html 免登录）"
 fi
 
 say "9. 初始化广告规则（需要外网）"
