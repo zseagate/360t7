@@ -827,6 +827,30 @@ mihomo-backup clean           # 只做轮转清理
 3. **cron 备份频率**：用户要求改为每周一 4:00 + 保留 7 份（KEEP=7），已改。install.sh 已同步更新。
 4. **固件升级后 mihomo 自动启动但 DNS 链未对齐（2026-12-13 用户报「代理总开关检测状态与实际不一致」）**：sysupgrade 后 procd 自动启动 mihomo（init enabled），但 DNS 链保持出厂 noresolv=0。`mihomo-switch status` 只看 disabled 标记文件，不看实际 DNS 配置 → 误报"已开启"但实际 DNS 走运营商（广告拦截失效）。**修复：`mihomo-switch on` 对齐 DNS 链**。已更新 `mihomo-switch status` 同时检查 DNS 链（misaligned 状态）；CGI `?proxy=1` 新增 `dns_on` 字段；管理页显示 DNS 未对齐警告。**教训：固件升级/重启后若 mihomo 自动启动但 DNS 未对齐，执行 `mihomo-switch on` 即可。**
 
+## 固件升级流程（sysupgrade，仓库脚本化 2026-12-17）
+
+同版本/小版本升级 overlay 全保留（uci 配置 + mihomo + 面板 + 脚本 + cron），**不需要重装**；
+大版本跨越（防火墙 iptables→nftables 后端变化）才需要整套重做。
+
+```sh
+# 升级前（路由器上）
+/usr/sbin/pre-upgrade-backup        # mihomo-backup 全套 + /etc/config 全量 → /root/*.tgz
+
+# sysupgrade -n firmware/xxx.bin
+
+# 升级后
+/usr/sbin/upgrade-check             # 全套自检：内核/config/订阅/旁路表/规则/自启/DNS 链/
+                                    # 防火墙(mihomo0+IPv6 NAT)/管理页/CGI/面板/cron/BBR/残留
+/usr/sbin/upgrade-check --check     # 只查不修
+```
+
+- `upgrade-check` 对可修复项**自动修**：DNS 链未对齐（`mihomo-switch on`）、mihomo0 缺失
+  （补回 zone + reload）；其余 FAIL 提示"跑一遍 install.sh（幂等）"。
+- 恢复：`mihomo-backup restore <文件>` 恢复 mihomo 全套；`tar xzf /root/preupgrade-*.tgz -C /`
+  恢复 uci 配置。
+- 两个脚本由 install.sh 部署到 `/usr/sbin` 并写入 sysupgrade.conf 保留清单。
+- ⚠️ 备份在 /root（同一块 flash），升级本身不丢；保险起见 scp 一份到电脑。
+
 ## 操作约束
 
 - 这是**在线生产设备**：除非用户明确要求，不要 `reboot`、`sysupgrade`、刷机或改网络/无线配置。

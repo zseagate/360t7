@@ -54,6 +54,9 @@ run cp "$SRC/www/cgi-bin/mihomo-sub" /www/cgi-bin/mihomo-sub
 run cp "$SRC/www/mihomo/index.html"  /www/mihomo/index.html
 run cp "$SRC/luci/controller/mihomo_ui.lua" /usr/lib/lua/luci/controller/mihomo_ui.lua
 run cp "$SRC/luci/view/mihomo_ui.htm"       /usr/lib/lua/luci/view/mihomo_ui.htm
+# 运维脚本：升级前备份 / 升级后自检
+[ -f "$SRC/../scripts/pre-upgrade-backup.sh" ] && run cp "$SRC/../scripts/pre-upgrade-backup.sh" /usr/sbin/pre-upgrade-backup
+[ -f "$SRC/../scripts/upgrade-check.sh" ]     && run cp "$SRC/../scripts/upgrade-check.sh"     /usr/sbin/upgrade-check
 
 run chmod 755 /etc/mihomo/gen-config.sh /etc/init.d/mihomo \
 	/usr/sbin/adblock-update /usr/sbin/mihomo-backup \
@@ -97,7 +100,8 @@ if [ "$DRY" -eq 0 ]; then
 	         /www/cgi-bin/mihomo-sub /usr/sbin/adblock-update /usr/sbin/mihomo-backup \
 	         /usr/sbin/mihomo-switch /usr/sbin/chinaip-update \
 	         /usr/bin/wan-watchdog.sh /usr/sbin/apply-ui-patch.sh \
-	         /usr/lib/lua/luci/controller/mihomo_ui.lua /usr/lib/lua/luci/view/mihomo_ui.htm; do
+	         /usr/lib/lua/luci/controller/mihomo_ui.lua /usr/lib/lua/luci/view/mihomo_ui.htm \
+	         /usr/sbin/pre-upgrade-backup /usr/sbin/upgrade-check; do
 		grep -qx "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf
 	done
 	echo "  已写入 /etc/sysupgrade.conf"
