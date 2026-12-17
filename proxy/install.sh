@@ -54,9 +54,9 @@ run cp "$SRC/www/cgi-bin/mihomo-sub" /www/cgi-bin/mihomo-sub
 run cp "$SRC/www/mihomo/index.html"  /www/mihomo/index.html
 run cp "$SRC/luci/controller/mihomo_ui.lua" /usr/lib/lua/luci/controller/mihomo_ui.lua
 run cp "$SRC/luci/view/mihomo_ui.htm"       /usr/lib/lua/luci/view/mihomo_ui.htm
-# 运维脚本：升级前备份 / 升级后自检
-[ -f "$SRC/../scripts/pre-upgrade-backup.sh" ] && run cp "$SRC/../scripts/pre-upgrade-backup.sh" /usr/sbin/pre-upgrade-backup
-[ -f "$SRC/../scripts/upgrade-check.sh" ]     && run cp "$SRC/../scripts/upgrade-check.sh"     /usr/sbin/upgrade-check
+# 运维脚本：升级前备份 / 升级后自检（随 proxy/ 目录分发，scp proxy/ 即齐）
+[ -f "$SRC/pre-upgrade-backup.sh" ] && run cp "$SRC/pre-upgrade-backup.sh" /usr/sbin/pre-upgrade-backup
+[ -f "$SRC/upgrade-check.sh" ]     && run cp "$SRC/upgrade-check.sh"     /usr/sbin/upgrade-check
 
 run chmod 755 /etc/mihomo/gen-config.sh /etc/init.d/mihomo \
 	/usr/sbin/adblock-update /usr/sbin/mihomo-backup \

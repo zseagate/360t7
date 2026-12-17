@@ -850,6 +850,12 @@ mihomo-backup clean           # 只做轮转清理
   恢复 uci 配置。
 - 两个脚本由 install.sh 部署到 `/usr/sbin` 并写入 sysupgrade.conf 保留清单。
 - ⚠️ 备份在 /root（同一块 flash），升级本身不丢；保险起见 scp 一份到电脑。
+- ⚠️ **实测教训（2026-12-17 升级 20261217 固件）**：`sysupgrade -n` 后 overlay **被整个清空**
+  （uci 配置/mihomo/面板/备份全没，路由器回 192.168.1.1，全套按"恢复出厂"重建）。pre-upgrade-backup
+  的产物也在 overlay 里、跟着丢了——**升级前务必把备份 scp 到电脑**。重建要点：mihomo 二进制
+  本机代传；`geoip.metadb`（8.5MB，gcore.jsdelivr）必须先进 /etc/mihomo 否则 gen-config 校验
+  GEOIP 规则时自动下载超时失败；WiFi 段出厂已有 default_radio0/1（uci set 即可，别重复 add）；
+  运维脚本 tar 只带 proxy/ 时 install.sh 的 `$SRC/../scripts` 部署条件不成立，需单独上传。
 
 ## 操作约束
 
