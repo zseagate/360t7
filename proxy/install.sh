@@ -62,7 +62,8 @@ run chmod 755 /etc/mihomo/gen-config.sh /etc/init.d/mihomo \
 	/usr/sbin/adblock-update /usr/sbin/mihomo-backup \
 	/usr/sbin/mihomo-switch /usr/sbin/chinaip-update \
 	/usr/bin/wan-watchdog.sh /usr/sbin/apply-ui-patch.sh \
-	/www/cgi-bin/mihomo-sub
+	/www/cgi-bin/mihomo-sub \
+	/usr/sbin/pre-upgrade-backup /usr/sbin/upgrade-check
 
 say "3. 初始化凭据与订阅列表"
 if [ -s /etc/mihomo/.secret ]; then
