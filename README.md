@@ -23,7 +23,7 @@
 
 | 日期 | 内容 |
 |---|---|
-| 2026-12-21 | **仓库瘦身**：删除误提交的 `proxy/gen-config.sh.bak`；删除 `scripts/` 下与 `proxy/` 内容完全重复的 `pre-upgrade-backup.sh` / `upgrade-check.sh`（`install.sh` 只从 `proxy/` 部署）；结构树同步 |
+| 2026-12-21 | **仓库瘦身 + 并入 5G 回程记录**：删除误提交的 `proxy/gen-config.sh.bak`、`scripts/` 下与 `proxy/` 完全重复的 `pre-upgrade-backup.sh` / `upgrade-check.sh`；原独立仓库 `360t7-mesh-5g-backhaul` 并入本篇 §1.1（改造前后对比 + 步骤 + 回滚），诊断脚本收进 `scripts/mesh-5g-backhaul.sh`，原仓库已归档 |
 | 2026-12-20 | **仓库改名 `360t7-mesh` → `360t7`**：卧室 AP 停用后主线已是单机优化（固件/升级、代理、去广告、服务精简），mesh 降级为 §0–§8 存档；同步 README 标题与状态块、§1/§2 标题、仓库结构树、内部链接与 `proxy/README.md` 交叉引用（旧 URL 由 GitHub 301 跳转） |
 | 2026-12-13 | **固件升级事故 + 全新恢复 + install.sh 增强**：① 网页 sysupgrade 选"保留配置"仍丢配置——升级写入中断（mihomo 内核截断成 36MB、运维脚本/网段/PPPoE 全丢）；靠升级前 LuCI 全量备份（含完整 57MB 内核）全新恢复。教训：**升级前先生成备份**、优先 SSH `sysupgrade`、升级后跑验收清单；② 固件升 R26.12.10（内核 6.18.67），固件镜像入仓库 `firmware/`；③ **install.sh 新增第 9 步 BBR**（turboacc `bbr_cca=1` + `/etc/sysctl.d/99-bbr.conf` 并写入 sysupgrade.conf；本内核不支持运行时改 qdisc，fq_codel 下 BBR 照常工作）与第 10 步**服务菜单清理**（卸 PassWall 等 14 个应用+语言包，保留 firewall/turboacc，清残留；LuCI 服务菜单现只剩「代理管理」） |
 | 2026-12-11 | **出厂重置重建**：路由器恢复出厂后从零部署代理全套（mihomo v1.19.34 + 5 订阅 + 96,199 条广告规则）；`install.sh` 补 DHCP DNS option 6（显式下发 192.168.9.1 给客户端）；cron 备份改周一 4:00 + KEEP=7；LuCI 服务菜单精简至只剩「代理管理」；2.4G 定 ch6/HT20（避开自家 D1 同频 + 打印机 11n 兼容）；**防火墙坑：清理服务时误删 mihomo0 出 zone → 代理开启后客户端断网**（已修复 + 记入约束） |
@@ -108,6 +108,48 @@
 - 回程物理上限：5G mesh **-45dBm / 1200.9Mbps 双流**（metric 7），不再是瓶颈；
 - 5G 客户端链路：客厅近处 iPhone **895.68Mbps**（2SS HE80），卧室 **-53dBm / 1200.9Mbps**；
 - ⚠️ **mesh 接口必须 `network='lan'` 才会进 br-lan**——缺该字段时 plink ESTAB 但 L2 不通（ping 100% 丢）。
+
+### 1.1 5G 回程改造实录（2026-12-05，原 `360t7-mesh-5g-backhaul` 仓库并入）
+
+把回程从 2.4G(radio0) 迁到 5G(radio1) 时的现场取证。诊断脚本：`scripts/mesh-5g-backhaul.sh`（只读，前后各跑一次对比）。
+
+**改造前：2.4G 回程已经劣化到崩溃边缘**
+
+| 指标 | 数值 | 评价 |
+|---|---|---|
+| 主路由侧接收信号 | **-98 dBm** | 接近底噪 |
+| TX 速率 | 34.4 Mbps（HE-MCS 1） | 极低 |
+| TX 失败率 | **35.1%** | 每 3 个包丢 1 个 |
+| 回程有效吞吐 | ~10-15 Mbps | 严重瓶颈 |
+| Mesh metric | 269 | 偏高 |
+
+后果：iPhone 空口协商 1200Mbps，端到端只有 10-15Mbps，跨节点延迟 50-100ms。
+
+**改造后：5G 回程**
+
+| 指标 | 2.4G（前） | 5G（后） | 变化 |
+|---|---|---|---|
+| 回程信号 | -98 dBm | **-45 dBm** | +53 dB |
+| TX / RX 速率 | 34.4 / 68.8 Mbps | **1200.9 / 1200.9 Mbps** | 35× / 17× |
+| TX 失败率 | 35.1% | **3.1%** | ↓90% |
+| Mesh metric | 269 | **8** | ↓97% |
+| 预期吞吐 | 30 Mbps | **978 Mbps** | 33× |
+| 跨节点延迟 | 50-100 ms | **<1 ms** | ↓ 50-100× |
+| iPhone → 互联网 | ~100 ms | **~5 ms** | ↓20× |
+
+**步骤要点**（完整 uci 命令见 §3/§4，这里只记当时踩到的顺序问题）
+
+1. 两台先备份：`cp /etc/config/wireless /etc/config/wireless.bak.5gmesh`；
+2. 两台各删掉 2.4G mesh 段（`uci delete wireless.mesh_radio0` / `uci delete wireless.@wifi-iface[2]`），
+   新建 `wireless.mesh_radio1`（`device=radio1, mode=mesh, mesh_id=greenzx-mesh, network=lan, noscan=1`）；
+3. ⚠️ **两台不能同时 `wifi reload`**——同时执行会双方都断连、组不成网。正确顺序：
+   先改主路由并重启，等它起来再物理断电重启对端；
+4. 验证：`iw dev <mesh接口> mpath dump`（两边都应看到对方）、`iw dev <mesh接口> station dump`（看信号/速率/tx failed）。
+
+**回滚**：两台 `cp /etc/config/wireless.bak.5gmesh /etc/config/wireless && uci commit wireless && reboot`。
+
+> 注：上表是 2026-12-05 单次现场记录；§7 的 2.4G 回程数据（-85dBm / ~110Mbps）是更早一次测量的结果，
+> 说明同一套 2.4G 回程在不同摆位/干扰下差别极大——这也是后来彻底放弃 2.4G 回程的原因。
 
 ---
 
@@ -649,6 +691,7 @@ sh proxy/install.sh
 │   ├── roam-steer.sh                ← 弱信号客户端 11v「建议式」引导（带候选 AP，不断线）
 │   ├── roam-steer.init              ← 上面脚本的 procd 服务
 │   ├── roam-stats.sh                ← 按天统计掉线次数（cron 每小时，用于前后对比）
+│   ├── mesh-5g-backhaul.sh          ← 2.4G→5G 回程改造前后的诊断取证（只读，见 §1.1）
 │   └── patch-turboacc-dns.sh        ← Turbo ACC DNS 守卫补丁
 └── proxy/                           ← 主线：代理 + 去广告 + 运维脚本
     ├── README.md                    ← 完整说明与排坑
