@@ -1,6 +1,8 @@
 # 360T7 路由器维护工作区
 
-这个目录不是代码仓库，没有源码、构建或测试。它是维护一台 360T7 路由器（OpenWrt）的本地工作区；所有操作通过 SSH 在设备上完成。
+这个目录是 GitHub 仓库 `zseagate/360t7`（2026-12-20 由 `360t7-mesh` 改名）的 clone，没有源码、构建或测试：
+`README.md` / `proxy/` / `scripts/` / `patches/` 是公开的文档与脚本，设备上运行的脚本以仓库为准（改完 `git commit && git push`）。
+它同时是维护一台 360T7 路由器（OpenWrt）的本地工作区；所有设备操作通过 SSH 完成。
 
 ## 设备信息
 
@@ -390,7 +392,7 @@ OAF（appfilter）配置空但 oafd 白跑。用户要求：**两台都部署 mi
 - **geoip.metadb**（8.4MB）：mihomo v1.19 用的是新格式 `geoip.metadb`（不是 `country.mmdb`，
   后者会被判 invalid 删掉再尝试下载 `geoip.metadb` 导致超时）。源：
   `https://gcore.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb`。
-- **全套脚本**（`360t7-mesh/proxy/`）：`gen-config.sh`（含 route-exclude-address 7456 条中国
+- **全套脚本**（`proxy/`）：`gen-config.sh`（含 route-exclude-address 7456 条中国
   IP 旁路）、`adblock-update.sh`（anti-ad 95,345 条）、`chinaip-update.sh`（cron 周一 5:00）、
   `mihomo-backup.sh`（cron 4:00）、`mihomo-switch.sh`（互斥版）、LuCI 管理页
   `/mihomo/` + `服务→代理管理`、metacubexd 面板 `:9090/ui/`（**两台都装了**，含免登录
@@ -464,7 +466,7 @@ OAF（appfilter）配置空但 oafd 白跑。用户要求：**两台都部署 mi
   `connect.html`（免登录页）和 `index.html` 的版本标签注入。升级后**必须重打**：
   ① `panel-connect.html` → `/etc/mihomo/ui/connect.html`；
   ② `panel-version-tag.html` 的 `<script>…</script>` 插入 `/etc/mihomo/ui/index.html` 的
-  `</body>` 前。两者都存仓库 `360t7-mesh/proxy/`，同步即可。
+  `</body>` 前。两者都存仓库 `proxy/`，同步即可。
 
 ### 2026-11-30 调研：mihomo → Dae Studio 替换可行性（结论：不建议）
 
@@ -773,7 +775,7 @@ mihomo-backup clean           # 只做轮转清理
 
 ## 代理管理页整合优化（2026-12-10，当前生效）
 
-**背景**：`/mihomo/` 管理页卡片膨胀到 17 张，诊断/订阅/面板类功能重复散落。整合归并为 11 张卡，并补增强功能。仓库 `360t7-mesh/proxy/www/`（index.html + cgi-bin/mihomo-sub），部署=scp 两个文件 + `chmod 755 cgi`（路由器上留了 `.bak-ui-<时间戳>` 备份）。
+**背景**：`/mihomo/` 管理页卡片膨胀到 17 张，诊断/订阅/面板类功能重复散落。整合归并为 11 张卡，并补增强功能。仓库 `proxy/www/`（index.html + cgi-bin/mihomo-sub），部署=scp 两个文件 + `chmod 755 cgi`（路由器上留了 `.bak-ui-<时间戳>` 备份）。
 
 ### 卡片整合（17 → 11）
 

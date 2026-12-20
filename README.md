@@ -1,22 +1,21 @@
-# 两台 360T7 组 802.11s Mesh + 同 SSID 无缝漫游（跨房间无线回程）
+# 360T7 单机优化：固件 / 升级、mihomo TUN 代理 + 去广告、BBR（附双机 802.11s Mesh 存档）
 
 > **当前状态**：客厅 360T7（bleachwrt mini **R26.12.10** / 内核 6.18.67）单机运行，网段 `192.168.9.0/24`
 > （`.1` 主路由 PPPoE；卧室 AP 2026-12-09 起停用）。5G ch149/HE80 纯 AP，叠加
 > **mihomo 代理 + 广告拦截 + 中文管理页**（纯 TUN 模式）+ **BBR** 拥塞控制。
 > 详见下方更新记录。
 
-> 实战记录：用两台 360 T7 路由器（MediaTek Filogic MT7981，OpenWrt 24.10 / bleachwrt mini），
-> 通过 **802.11s mesh 无线回程**打通客厅与卧室，全屋同一副 SSID，手机拿在手里无缝漫游。
+> 一台 360 T7 路由器（MediaTek Filogic MT7981，OpenWrt 24.10 / bleachwrt mini）的长期折腾记录。
+> 主线是**单机优化**：固件与升级流程、mihomo TUN 透明代理、anti-AD 去广告、中文网页订阅管理、
+> 服务精简与 BBR；§0–§8 保留**两台组 802.11s mesh 无线回程 + 同 SSID 无缝漫游**的完整实战存档
+> （含 `frequency=5745.0` 浮点坑），将来加第二台时可直接照做。
 > 本文不含真实 SSID / 密码 / MAC，示例一律用占位名。
->
-> 第二阶段（[proxy/](proxy/README.md)）：在同一套网络里叠加 **mihomo 透明代理 + 广告拦截 + 中文网页管理**，
-> 纯 TUN 模式，不需要 firewall4。
 
 - 作者：zseagate
-- 日期：2026-12-13
-- 设备：360 T7 × 2（卧室 AP 已停用，现单机运行）
+- 日期：2026-12-20
+- 设备：360 T7（现单机运行；卧室 AP 已停用，双机方案见 §0–§8 存档）
 - 固件：bleachwrt mini R26.12.10（OpenWrt 24.10.5，`mediatek/filogic`，内核 6.18.67；镜像见 `firmware/`）
-- 固件下载：[v2026.12.02 release](https://github.com/zseagate/360t7-mesh/releases/tag/v2026.12.02)（更新版镜像直接放仓库 `firmware/`）
+- 固件下载：[v2026.12.02 release](https://github.com/zseagate/360t7/releases/tag/v2026.12.02)（更新版镜像直接放仓库 `firmware/`）
 
 ---
 
@@ -24,6 +23,7 @@
 
 | 日期 | 内容 |
 |---|---|
+| 2026-12-20 | **仓库改名 `360t7-mesh` → `360t7`**：卧室 AP 停用后主线已是单机优化（固件/升级、代理、去广告、服务精简），mesh 降级为 §0–§8 存档；同步 README 标题与状态块、§1/§2 标题、仓库结构树、内部链接与 `proxy/README.md` 交叉引用（旧 URL 由 GitHub 301 跳转） |
 | 2026-12-13 | **固件升级事故 + 全新恢复 + install.sh 增强**：① 网页 sysupgrade 选"保留配置"仍丢配置——升级写入中断（mihomo 内核截断成 36MB、运维脚本/网段/PPPoE 全丢）；靠升级前 LuCI 全量备份（含完整 57MB 内核）全新恢复。教训：**升级前先生成备份**、优先 SSH `sysupgrade`、升级后跑验收清单；② 固件升 R26.12.10（内核 6.18.67），固件镜像入仓库 `firmware/`；③ **install.sh 新增第 9 步 BBR**（turboacc `bbr_cca=1` + `/etc/sysctl.d/99-bbr.conf` 并写入 sysupgrade.conf；本内核不支持运行时改 qdisc，fq_codel 下 BBR 照常工作）与第 10 步**服务菜单清理**（卸 PassWall 等 14 个应用+语言包，保留 firewall/turboacc，清残留；LuCI 服务菜单现只剩「代理管理」） |
 | 2026-12-11 | **出厂重置重建**：路由器恢复出厂后从零部署代理全套（mihomo v1.19.34 + 5 订阅 + 96,199 条广告规则）；`install.sh` 补 DHCP DNS option 6（显式下发 192.168.9.1 给客户端）；cron 备份改周一 4:00 + KEEP=7；LuCI 服务菜单精简至只剩「代理管理」；2.4G 定 ch6/HT20（避开自家 D1 同频 + 打印机 11n 兼容）；**防火墙坑：清理服务时误删 mihomo0 出 zone → 代理开启后客户端断网**（已修复 + 记入约束） |
 | 2026-12-09 | **订阅详情补全（已用/总量/剩余/到期）**：订阅列表每行显示 `已用 X / 总量（N%）｜剩余 Y｜到期 日期（N 天）`；根因是 `Matcha_Network` 订阅为 301 跳转，`curl` 没加 `-L` 拿不到 `subscription-userinfo` 头（误以为是机场不提供）；加 `-L` 后 5 个订阅全部有数据，另加 10 分钟缓存（首次 6-7 秒 → 之后 0.5 秒），新增订阅同样立即显示 |
@@ -45,9 +45,9 @@
 
 ## 目录
 
-- [0. TL;DR（一句话版）](#0-tldr一句话版)
-- [1. 拓扑](#1-拓扑)
-- [2. 频道规划表](#2-频道规划表必须两台完全对齐的部分加粗)
+- [0. TL;DR（一句话版 · 双机 mesh 存档）](#0-tldr一句话版--双机-mesh-存档)
+- [1. 拓扑（双机 5G mesh，历史存档）](#1-拓扑双机-5g-mesh历史存档)
+- [2. 频道规划表](#2-频道规划表历史存档必须两台完全对齐的部分加粗)
 - [3. 客厅侧配置](#3-客厅侧配置只加一个-mesh-接口)
 - [4. 卧室侧配置（做哑 AP）](#4-卧室侧配置做哑-ap)
 - [5. 验收清单](#5-验收清单)
@@ -64,7 +64,11 @@
 
 ---
 
-## 0. TL;DR（一句话版）
+## 0. TL;DR（一句话版 · 双机 mesh 存档）
+
+> ⚠️ **存档范围**：§0–§8 描述的是 2026-09~12 的**双机方案**（客厅主路由 + 卧室哑 AP）。卧室 AP 自
+> 2026-12-09 起停用，当前单机运行；以下配置原样保留，恢复第二台时照做即可。当前主线见
+> [§9 代理 + 广告拦截](#9-进阶代理--广告拦截mihomo) 与 [proxy/README.md](proxy/README.md)。
 
 用 **5G(radio1) 建 802.11s mesh 无线回程**（ch149/HE80，mesh+AP 共用电台但新固件不压单流），2.4G(radio0) 两台都纯给客户端（ch1/HE20）；
 客厅作为主路由（DHCP + PPPoE），卧室做成**哑 AP**（关 DHCP/DNS、LAN 改同网段 IP）；
@@ -77,7 +81,7 @@
 
 ---
 
-## 1. 拓扑（2026-12-05 改回 5G mesh，当前生效）
+## 1. 拓扑（双机 5G mesh，历史存档）
 
 ```
         客户端 (手机/电脑)                        客户端 (手机/笔记本)
@@ -106,7 +110,7 @@
 
 ---
 
-## 2. 频道规划表（当前生效，必须两台完全对齐的部分加粗）
+## 2. 频道规划表（历史存档，必须两台完全对齐的部分加粗）
 
 | 项 | 客厅（主） | 卧室（哑 AP） | 备注 |
 |---|---|---|---|
@@ -631,20 +635,25 @@ sh proxy/install.sh
 ## 10. 仓库结构
 
 ```
-360t7-mesh/
-├── README.md                        ← 本篇
+360t7/
+├── README.md                        ← 本篇（主线：单机优化；§0–§8 为双机 mesh 存档）
 ├── LICENSE                          ← MIT
-├── patches/
+├── firmware/
+│   └── bleachwrt-mini-*.bin         ← 当前固件镜像（bleachwrt mini R26.12.10）
+├── patches/                         ← mesh 存档相关（仅双机组网时需要）
 │   ├── fix-mesh-frequency.sh        ← 根治 mesh "frequency=5745.0" bug（2.4G 同样需要）
 │   └── apply-mesh-config.example.sh ← 两台的 uci 配置成稿（已脱敏）
-├── scripts/
+├── scripts/                         ← mesh 存档相关脚本
 │   ├── verify-mesh.sh               ← 一键验收脚本
 │   ├── roam-steer.sh                ← 弱信号客户端 11v「建议式」引导（带候选 AP，不断线）
 │   ├── roam-steer.init              ← 上面脚本的 procd 服务
-│   └── roam-stats.sh                ← 按天统计掉线次数（cron 每小时，用于前后对比）
-└── proxy/                           ← 进阶：代理 + 去广告
+│   ├── roam-stats.sh                ← 按天统计掉线次数（cron 每小时，用于前后对比）
+│   ├── patch-turboacc-dns.sh        ← Turbo ACC DNS 守卫补丁
+│   ├── pre-upgrade-backup.sh        ← 升级前备份（与 proxy/ 下同名文件一致）
+│   └── upgrade-check.sh             ← 升级后自检（与 proxy/ 下同名文件一致）
+└── proxy/                           ← 主线：代理 + 去广告 + 运维脚本
     ├── README.md                    ← 完整说明与排坑
-    ├── install.sh                   ← 一键部署（支持 --dry-run）
+    ├── install.sh                   ← 一键部署（支持 --dry-run，幂等）
     ├── gen-config.sh                ← 由订阅生成 config.yaml（含地区分组 + TUN 旁路）
     ├── regions.conf                 ← 地区分组定义
     ├── mihomo.init                  ← procd 自启
@@ -652,6 +661,12 @@ sh proxy/install.sh
     ├── chinaip-update.sh            ← 国内 IP 旁路表自动更新（cron 周一 05:00）
     ├── mihomo-backup.sh             ← 备份/恢复/轮转
     ├── mihomo-switch.sh             ← 代理总开关（启停 + DNS 联动）
+    ├── pre-upgrade-backup.sh        ← 升级前备份
+    ├── upgrade-check.sh             ← 升级后自检（含自动修复 DNS 链 / mihomo0 zone）
+    ├── wan-watchdog.sh              ← WAN 断线看门狗（cron 每分钟）
+    ├── apply-ui-patch.sh            ← 面板升级后重打 connect.html + 版本标签
+    ├── panel-connect.html           ← 面板免登录页源文件
+    ├── panel-version-tag.html       ← 面板版本标签注入片段
     ├── www/
     │   ├── mihomo/index.html         ← 中文管理页（订阅/出口/连接/日志/备份/地区/全局模式）
     │   └── cgi-bin/mihomo-sub        ← CGI 后端（20+ 端点）
