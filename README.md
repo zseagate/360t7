@@ -23,6 +23,7 @@
 
 | 日期 | 内容 |
 |---|---|
+| 2026-12-21 | **仓库瘦身**：删除误提交的 `proxy/gen-config.sh.bak`；删除 `scripts/` 下与 `proxy/` 内容完全重复的 `pre-upgrade-backup.sh` / `upgrade-check.sh`（`install.sh` 只从 `proxy/` 部署）；结构树同步 |
 | 2026-12-20 | **仓库改名 `360t7-mesh` → `360t7`**：卧室 AP 停用后主线已是单机优化（固件/升级、代理、去广告、服务精简），mesh 降级为 §0–§8 存档；同步 README 标题与状态块、§1/§2 标题、仓库结构树、内部链接与 `proxy/README.md` 交叉引用（旧 URL 由 GitHub 301 跳转） |
 | 2026-12-13 | **固件升级事故 + 全新恢复 + install.sh 增强**：① 网页 sysupgrade 选"保留配置"仍丢配置——升级写入中断（mihomo 内核截断成 36MB、运维脚本/网段/PPPoE 全丢）；靠升级前 LuCI 全量备份（含完整 57MB 内核）全新恢复。教训：**升级前先生成备份**、优先 SSH `sysupgrade`、升级后跑验收清单；② 固件升 R26.12.10（内核 6.18.67），固件镜像入仓库 `firmware/`；③ **install.sh 新增第 9 步 BBR**（turboacc `bbr_cca=1` + `/etc/sysctl.d/99-bbr.conf` 并写入 sysupgrade.conf；本内核不支持运行时改 qdisc，fq_codel 下 BBR 照常工作）与第 10 步**服务菜单清理**（卸 PassWall 等 14 个应用+语言包，保留 firewall/turboacc，清残留；LuCI 服务菜单现只剩「代理管理」） |
 | 2026-12-11 | **出厂重置重建**：路由器恢复出厂后从零部署代理全套（mihomo v1.19.34 + 5 订阅 + 96,199 条广告规则）；`install.sh` 补 DHCP DNS option 6（显式下发 192.168.9.1 给客户端）；cron 备份改周一 4:00 + KEEP=7；LuCI 服务菜单精简至只剩「代理管理」；2.4G 定 ch6/HT20（避开自家 D1 同频 + 打印机 11n 兼容）；**防火墙坑：清理服务时误删 mihomo0 出 zone → 代理开启后客户端断网**（已修复 + 记入约束） |
@@ -648,9 +649,7 @@ sh proxy/install.sh
 │   ├── roam-steer.sh                ← 弱信号客户端 11v「建议式」引导（带候选 AP，不断线）
 │   ├── roam-steer.init              ← 上面脚本的 procd 服务
 │   ├── roam-stats.sh                ← 按天统计掉线次数（cron 每小时，用于前后对比）
-│   ├── patch-turboacc-dns.sh        ← Turbo ACC DNS 守卫补丁
-│   ├── pre-upgrade-backup.sh        ← 升级前备份（与 proxy/ 下同名文件一致）
-│   └── upgrade-check.sh             ← 升级后自检（与 proxy/ 下同名文件一致）
+│   └── patch-turboacc-dns.sh        ← Turbo ACC DNS 守卫补丁
 └── proxy/                           ← 主线：代理 + 去广告 + 运维脚本
     ├── README.md                    ← 完整说明与排坑
     ├── install.sh                   ← 一键部署（支持 --dry-run，幂等）
@@ -675,11 +674,16 @@ sh proxy/install.sh
         └── view/mihomo_ui.htm
 ```
 
+---
+
 ## 11. 一键验收脚本
 
 ```sh
-./verify-mesh.sh            # 本地跑,输出 ✅/⚠️ 清单
+scp scripts/verify-mesh.sh root@192.168.9.1:/tmp/
+ssh root@192.168.9.1 'sh /tmp/verify-mesh.sh'          # 在路由器上跑，输出 ✅/⚠️ 清单
 ```
+
+（双机存档方案下也可在本机对远端执行：`sh scripts/verify-mesh.sh 192.168.9.2`，需免密或 `sshpass`。）
 
 ---
 
