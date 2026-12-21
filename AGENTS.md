@@ -952,3 +952,15 @@ mihomo-backup clean           # 只做轮转清理
    校验通过后配置照常落盘。
 5. **下载源实测**（2026-12-22）：`gh-proxy.com` 下 mihomo 内核成功（20.7MB 完整）；
    `ghfast.top`/`ghproxy.net` 截断；`cdn.jsdelivr.net` 下 GeoSite.dat 4.4MB 秒下。
+
+### LuCI 主题：本固件是 lua LuCI，只能用 Argon 1.8.x
+
+- `bleachwrt 25.12.6` 的 LuCI 是**老式 lua 版**（`/www/cgi-bin/luci` 是 lua dispatcher，
+  模板在 `/usr/lib/lua/luci/view/`），不是 ucode LuCI。
+- **Argon 3.x / 2.4.x 只带 ucode 模板**（`/usr/share/ucode/luci/template/themes/argon/*.ut`），
+  装上后 lua 找不到 header 模板会**静默回退 bootstrap**（页面样式没变、不报错）。
+- 正确版本：**`luci-theme-argon_1.8.4-20241221_all.ipk`**（v1.8.4 release，425KB，带 lua 视图）。
+  下载：`https://gh-proxy.com/https://github.com/jerrykuku/luci-theme-argon/releases/download/v1.8.4/luci-theme-argon_1.8.4-20241221_all.ipk`
+- 主题开关：`uci set luci.main.mediaurlbase='/luci-static/argon'` + commit + 重启 uhttpd，
+  并清 `/tmp/luci-indexcache*`。验证：登录页引用的应是 `luci-static/argon/css/cascade.css?v=1.8.4`。
+- 出厂重置会清掉主题静态文件（`/www/luci-static/argon/` 变空），opkg 记录还在 → 需 `--force-reinstall`。
