@@ -100,7 +100,13 @@ dns:
   enable: true
   listen: 0.0.0.0:1053
   ipv6: true
-  enhanced-mode: redir-host
+  enhanced-mode: fake-ip
+  fake-ip-filter:
+    - '*.lan'
+    - '*.local'
+    - '*.direct'
+    - '*.localhost'
+    - '+.push.apple.com'
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
@@ -222,14 +228,18 @@ ADB=1
 case "$ADB" in 0) ;; *) ADB=1 ;; esac
 
 if [ "$ADB" = "1" ]; then
-	echo "rule-providers:"
-	echo "  adblock:"
-	echo "    type: file"
-	echo "    behavior: domain"
-	echo "    format: text"
-	echo "    path: ./rules/anti-ad.txt"
-	echo "rules:"
-	echo "  - RULE-SET,adblock,REJECT"
+	# 广告拦截用 mihomo 内置 GEOSITE（GeoSite.dat 里的 category-ads-all）。
+	# 为什么不用 anti-ad 的 RULE-SET：mihomo v1.19.35 上 file 型 rule-provider
+	# 匹配失效（旧内核正常）；改内联显式规则又能匹配但 97k 条占用 ~107MB，
+	# 232MB 设备会 OOM。GEOSITE 用紧凑二进制匹配器，实测 RSS ~58MB、拦截正常。
+	GS=/etc/mihomo/GeoSite.dat
+	[ -f "$GS" ] || GS=/etc/mihomo/geosite.dat
+	if [ -f "$GS" ]; then
+		echo "rules:"
+		echo "  - GEOSITE,category-ads-all,REJECT"
+	else
+		echo "rules:"
+	fi
 else
 	echo "rules:"
 fi

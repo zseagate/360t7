@@ -443,8 +443,11 @@ adblock=1)
 	# 代理关闭时 mihomo 未运行，广告拦截不生效，显示"关"
 	if [ -f /etc/mihomo/disabled ]; then en=0; fi
 	rules=/etc/mihomo/rules/anti-ad.txt
+	gs=/etc/mihomo/GeoSite.dat
 	cnt=0; upd="-"
-	[ -f "$rules" ] && { cnt=$(wc -l < "$rules" 2>/dev/null || echo 0); upd=$(date -r "$rules" '+%F %H:%M' 2>/dev/null || echo -); }
+	[ -f "$rules" ] && cnt=$(wc -l < "$rules" 2>/dev/null || echo 0)
+	# 实际拦截用 GeoSite.dat（mihomo v1.19.35 上 rule-provider 失效），更新时间取它
+	[ -f "$gs" ] && upd=$(date -r "$gs" '+%F %H:%M' 2>/dev/null || echo -)
 	lt="-"; ls_="-"; ll=0; lsrc=""; lm=""
 	if [ -f /etc/mihomo/rules/adblock.state ]; then
 		IFS='|' read -r lt ls_ ll lsrc lm < /etc/mihomo/rules/adblock.state

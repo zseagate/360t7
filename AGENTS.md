@@ -899,3 +899,56 @@ mihomo-backup clean           # 只做轮转清理
 
 - `Kitty_Network` 订阅失效（URL 返回 204/0 字节），已停用但**保留 URL**（`subs.list` 第三列 0）。
 - `/etc/crontabs/root` 删除固件自带 `0 4 * * * /etc/coremark.sh`。
+
+---
+
+## 2026-12-22 固件升级 25.12.6 + 重启丢 overlay：从零重建（当前生效）
+
+**背景**：固件升级到 **OpenWrt 25.12.6 r8458-b42f68093 / 内核 6.18.69**（大版本跨越）。
+部署过程中**一次普通 reboot 后 overlay 整个丢失**，路由器回到出厂状态 `192.168.1.1`
+（uci 配置、mihomo、面板、脚本、备份全没）。完整重建后网段恢复 `192.168.9.1`。
+
+### 与旧记录的关键差异（必须知道）
+
+- **旧 mihomo v1.19.34 在新内核 6.18.69 上直接 segfault**（`-v` 都崩，Go 静态二进制）。
+  必须用 **v1.19.35**（`mihomo-linux-arm64-v1.19.35.gz`，gh-proxy.com 镜像下载成功）。
+  本机留档：`mihomo-v1.19.35-arm64.gz`（20MB，已进 .gitignore，不入库）。
+- **新 mihomo 的 TUN 用策略路由劫持**，不是老的 `0.0.0.0/1 + 128.0.0.0/1` 路由：
+  `ip rule` 里 `9002: not from all iif lo lookup 2022` + `table 2022 default via 198.18.0.2 dev mihomo0`。
+  **别再用 `ip route | grep 0.0.0.0/1` 判断 TUN 是否生效**（会误判"没劫持"）。
+  验证：`ip rule show | grep 9002`、`ip route show table 2022`。
+- **DNS 必须用 fake-ip**：redir-host 下 doh.pub/alidns 把境外域名解析成污染 IP（百度段），
+  国内 IP 被 route-exclude 旁路出 TUN → 分流/广告全错。已切 `enhanced-mode: fake-ip`
+  + `fake-ip-filter`（*.lan/*.local/*.direct/*.localhost/+.push.apple.com）。
+  切完 **重启 dnsmasq 清缓存**，否则旧的污染答案还会被服务到 TTL 过期。
+- **广告拦截方案换成 GEOSITE**（重要）：mihomo v1.19.35 上 **file 型 rule-provider 匹配失效**
+  （`RULE-SET` 永不命中、`size:-1`；旧内核正常）。内联 97k 条 `DOMAIN` 显式规则能匹配但
+  RSS ~107MB，232MB 设备**必 OOM**（实测被 oom-kill，total-vm 1.4GB）。
+  最终方案：`GEOSITE,category-ads-all,REJECT` + `/etc/mihomo/GeoSite.dat`（4.4MB，
+  jsdelivr 下：`https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geosite.dat`）。
+  实测 **RSS ~58MB、广告域名 000、正常网站 200**。
+  `adblock-update.sh` 已重写为只管 GeoSite.dat；`anti-ad.txt` 仅保留作网页显示条数。
+- **procd 启动必须带 `GOGC=40 GOMEMLIMIT=80MiB`**（init 脚本里已有）；手动 `nohup` 起
+  实例不带这两个变量会被 OOM 杀。排障时优先用 `/etc/init.d/mihomo restart`。
+- 25.12 没有 `/etc/init.d/networking`；改 LAN IP 用 `uci commit network` + `ifdown lan; ifup lan`。
+
+### 重建后当前状态
+
+- 网段 `192.168.9.1`，DHCP `.100-.249`，`dhcp_option=6,192.168.9.1`；Mac 无线自动 DHCP 到 `192.168.9.191`。
+- WiFi：2.4G `greenzx_2.4G` psk2 ch6/HT20/txpwr27；5G `greenzx_5G` psk2 ch149/HE80/txpwr29。
+- mihomo v1.19.35（procd，enable）：TUN+策略路由、fake-ip DNS、出口香港、订阅 5 个启用（Match 停用）。
+- 广告拦截 GEOSITE 生效；cron：周一 4:00 备份 / 每天 4:30 广告 / 周一 4:50 CN IP / 每分钟 WAN 看门狗。
+- 管理页 `/mihomo/` 200、CGI 正常、面板 `:9090/ui/` 200（install.sh 从 gh-proxy 下到面板并注入版本标签）。
+
+### 本次踩的坑
+
+1. **reboot 丢 overlay**：升级 `sysupgrade -n` 后 overlay 是干净的，重建期间又 reboot 一次直接全丢
+   （连 `/etc/mihomo` 都没了）。**重建期间避免重启**；`mihomo-backup` 备份也在 overlay 里，防不了这个，
+   重要产物（内核包、proxy/ 脚本）要存本机。
+2. **SSH 在 dropbear 未启动时**：经 LuCI「系统→启动项」点 dropbear「启动」即可恢复。
+3. **TUN 数据面偶发"没劫持"假象**：多实例抢端口（`address already in use`）时会看到日志混乱、
+   路由缺失，先 `pkill -9 -f /usr/bin/mihomo` 清干净再单实例验证。
+4. **gen-config.sh 校验时旧实例会被 OOM 杀**（内联 97k 规则时）——看到 `Killed` 属正常，
+   校验通过后配置照常落盘。
+5. **下载源实测**（2026-12-22）：`gh-proxy.com` 下 mihomo 内核成功（20.7MB 完整）；
+   `ghfast.top`/`ghproxy.net` 截断；`cdn.jsdelivr.net` 下 GeoSite.dat 4.4MB 秒下。

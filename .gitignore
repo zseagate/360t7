@@ -10,3 +10,6 @@ secret*
 
 # 运行产物
 __pycache__/
+
+# 内核构建产物（本地保存，不入库）
+mihomo-v*-arm64.gz
