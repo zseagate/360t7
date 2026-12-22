@@ -1020,3 +1020,21 @@ ip route get 1.1.1.1                     # via 198.18.0.2 dev mihomo0 table 2022
 - 改 `enhanced-mode` 或 `fake-ip-filter` 后**必须重启 dnsmasq**，不然"改了没效果"；
 - 判断"代理是否生效"不能只看 `ip route | grep 0.0.0.0/1`（新内核用策略路由 table 2022），
   要看 `ip rule show | grep 9002` 和 `ip route get <境外IP>`。
+
+### WDS 最终配置（2026-12-22 回退 5G，当前生效）
+
+**经历**：尝试方案 A（WDS 移到 2.4G 解放 5G）→ 2.4G 信号 -103dBm 太弱、间歇断连 → 回退 5G WDS。
+
+**最终拓扑**：
+```
+360T7 radio1 (5G ch149/HE80)
+├── AP: greenzx_5G（iPhone/Mac/BBtsukueo）
+└── WDS: wds_radio0 → RT-AC54U 5G（BSSID E0:EF:02:72:62:16，SSID HP5820，密码 33773316，psk2）
+
+360T7 radio0 (2.4G ch6/HT20)
+└── AP: greenzx_2.4G（ESP32）— 纯 AP，无 WDS
+```
+
+**实测**：WDS 信号 -54dBm、780/866Mbps、ping RT-AC54U 0.98ms、ping 打印机 31ms、0% 丢包——稳定。
+
+**教训**：360T7 与 RT-AC54U 距离下 2.4G WDS 信号太弱（-103dBm），5G（-54dBm）反而更好——5G 虽与 AP 同 radio 但信号足够强，WDS 重传可接受。
