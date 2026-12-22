@@ -13,3 +13,6 @@ __pycache__/
 
 # 内核构建产物（本地保存，不入库）
 mihomo-v*-arm64.gz
+
+# 公众号发布物料：不进仓库，单独存放
+wechat-articles/
