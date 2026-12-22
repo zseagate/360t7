@@ -964,3 +964,11 @@ mihomo-backup clean           # 只做轮转清理
 - 主题开关：`uci set luci.main.mediaurlbase='/luci-static/argon'` + commit + 重启 uhttpd，
   并清 `/tmp/luci-indexcache*`。验证：登录页引用的应是 `luci-static/argon/css/cascade.css?v=1.8.4`。
 - 出厂重置会清掉主题静态文件（`/www/luci-static/argon/` 变空），opkg 记录还在 → 需 `--force-reinstall`。
+
+### RT-AC54U 中继路由（192.168.9.21，独立设备，不属于 360T7 管理范围）
+
+- **用途**：专门给 HP DeskJet 5820 打印机（.172）联网——360T7 →5G WDS→ RT-AC54U →2.4G→ 打印机。
+- 华硕 RT-AC54U + Padavan 固件（newifimini-128M），admin/admin，HTTP 管理页。
+- WDS：5G ch149（与主路由同信道），空口 -59dBm、702/866Mbps、tx 失败率 ~15.6%；ping 主路由 1ms、0% 丢包，链路健康。
+- 打印机 -19dBm 就在旁边；ping 打印机 ~56ms 平均是省电休眠，正常。
+- 它是 ARP 代理源：.172/.174/.21 等 IP 都从它的 MAC（02:00:00:01:00:90）应答——排查局域网 ARP 串扰时别误判。
