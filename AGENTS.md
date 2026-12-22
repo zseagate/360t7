@@ -972,3 +972,51 @@ mihomo-backup clean           # 只做轮转清理
 - WDS：5G ch149（与主路由同信道），空口 -59dBm、702/866Mbps、tx 失败率 ~15.6%；ping 主路由 1ms、0% 丢包，链路健康。
 - 打印机 -19dBm 就在旁边；ping 打印机 ~56ms 平均是省电休眠，正常。
 - 它是 ARP 代理源：.172/.174/.21 等 IP 都从它的 MAC（02:00:00:01:00:90）应答——排查局域网 ARP 串扰时别误判。
+
+---
+
+## 2026-12-22 追加：fake-ip 把国内旁路打回 111Mbps（已修）
+
+**现象**：代理一开，国内下载只有 **111Mbps**；关代理立刻 **810Mbps**（1000M 线路）。
+CPU 负载 0.26、Wi-Fi 链路 80MHz HE 2×2 正常，排除硬件。
+
+**根因是两个问题叠加**：
+
+1. **overlay 丢失重建后 `china_ip_list.txt` 没生成** → `tun.route-exclude-address` 退化成
+   只有 `0.0.0.0/32`，等于没有旁路，国内流量全进 TUN；
+2. **DNS 改 `fake-ip` 后，旁路机制直接失效**：客户端解析到的是 `198.18.x.x` 假 IP，
+   而 `route-exclude-address` 匹配的是**真实目的 IP**，两者永远对不上。
+
+即：`fake-ip` 与 `route-exclude-address` 是**互斥设计**——前者抹掉了真实 IP，后者要靠真实 IP。
+流量全进用户态 TUN，MT7981 双核只能扛 ~111Mbps。
+
+**修法（两处，缺一不可）**：
+
+```sh
+# ① 恢复国内 IP 旁路表（8766 条，v4+v6）
+chinaip-update
+
+# ② gen-config.sh 的 fake-ip-filter 加 geosite:cn（国内域名返真实 IP）
+#    dns.fake-ip-filter:
+#      - '*.lan'
+#      - '+.push.apple.com'
+#      - 'geosite:cn'
+/etc/mihomo/gen-config.sh && /etc/init.d/mihomo restart
+/etc/init.d/dnsmasq restart        # 必须：否则旧 DNS 答案还在缓存里
+```
+
+**验证判据**（四条全对才算修好）：
+
+```sh
+dig +short @192.168.9.1 www.baidu.com    # 真实 IP / CNAME 链（不能是 198.18.x.x）
+dig +short @192.168.9.1 www.google.com   # 198.18.x.x
+ip route get 180.101.50.242              # via <WAN网关> dev pppoe-wan        → 旁路
+ip route get 1.1.1.1                     # via 198.18.0.2 dev mihomo0 table 2022 → 代理
+```
+
+**教训**：
+
+- **升级 / overlay 重建后，先 `chinaip-update` 再开代理**，否则旁路表是空的；
+- 改 `enhanced-mode` 或 `fake-ip-filter` 后**必须重启 dnsmasq**，不然"改了没效果"；
+- 判断"代理是否生效"不能只看 `ip route | grep 0.0.0.0/1`（新内核用策略路由 table 2022），
+  要看 `ip rule show | grep 9002` 和 `ip route get <境外IP>`。

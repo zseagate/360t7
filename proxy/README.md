@@ -27,7 +27,7 @@
 LAN 客户端
    │  DNS :53
    ▼
-dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（redir-host）
+dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（fake-ip + fake-ip-filter 含 geosite:cn）
    │                    │
    │                    └── DoH: 223.5.5.5 / doh.pub
    ▼
@@ -304,6 +304,43 @@ chinaip-update --status    # 当前条数与上次结果
 > ⚠️ v4 段来自 `17mon/china_ip_list`，v6 段来自 `gaoyifan/china-operator-ip/china6.txt`；两段独立下载、合并去重后写入。
 
 > ⚠️ 改完信道/带宽不需要重跑此表；只有当国内 IP 段变化（运营商新增段）时才需要更新。
+
+### ⚠️ 与 fake-ip 的冲突（2026-12-22 踩到，国内掉到 111Mbps）
+
+国内旁路**只在 redir-host 下天然生效**。一旦 DNS 改成 `fake-ip`，客户端拿到的是
+`198.18.x.x` 假 IP，而 `route-exclude-address` 匹配的是**真实目的 IP**，于是：
+
+```
+fake-ip  → 客户端只连 198.18.x.x → 永远命中不了中国 IP 段 → 全部流量进 TUN → 111Mbps
+```
+
+对比：关代理 810Mbps，开代理 111Mbps，差 7 倍，而 CPU 负载只有 0.26。
+
+**修法**：给 `fake-ip-filter` 加 `geosite:cn`，让国内域名解析出**真实 IP**，旁路才命中：
+
+```yaml
+dns:
+  enhanced-mode: fake-ip
+  fake-ip-filter:
+    - '*.lan'
+    - '+.push.apple.com'
+    - 'geosite:cn'      # ← 必需：国内域名返回真实 IP，否则 route-exclude-address 形同虚设
+```
+
+**验证**（改完 `gen-config.sh` → 重启 mihomo → `dnsmasq restart` 清缓存）：
+
+```sh
+dig +short @192.168.9.1 www.baidu.com    # 真实 IP / CNAME 链，不能是 198.18.x.x
+dig +short @192.168.9.1 www.google.com   # 198.18.x.x（假 IP）
+ip route get 180.101.50.242              # via <WAN网关> dev pppoe-wan     → 旁路
+ip route get 1.1.1.1                     # via 198.18.0.2 dev mihomo0 table 2022 → 进代理
+```
+
+**另外两个连带坑**：
+
+1. `china_ip_list.txt` 不存在时，`route-exclude-address` 会退化成 `0.0.0.0/32`（等于没有）。
+   固件升级 / overlay 丢失重建后，**先跑一次 `chinaip-update`** 再开代理；
+2. 改完 DNS 必须**重启 dnsmasq**，否则旧答案还在缓存里，看着像"没生效"。
 
 ---
 

@@ -23,6 +23,7 @@
 
 | 日期 | 内容 |
 |---|---|
+| 2026-12-22 | **fake-ip × 国内旁路冲突（国内 111Mbps → 800M+）**：升级重建后代理一开国内只有 111Mbps。两因叠加：① overlay 丢失重建后 `china_ip_list.txt` 没生成，`route-exclude-address` 退化成 `0.0.0.0/32`；② DNS 切 `fake-ip` 后客户端只拿到 `198.18.x.x`，按真实 IP 匹配的国内旁路永远不命中，全部流量灌进 TUN。修法：`fake-ip-filter` 加 `geosite:cn`（国内域名返真实 IP）+ 重跑 `chinaip-update`（8766 条）；关代理 810Mbps、开代理国内同速 |
 | 2026-12-21 | **仓库瘦身 + 并入 5G 回程记录**：删除误提交的 `proxy/gen-config.sh.bak`、`scripts/` 下与 `proxy/` 完全重复的 `pre-upgrade-backup.sh` / `upgrade-check.sh`；原独立仓库 `360t7-mesh-5g-backhaul` 并入本篇 §1.1（改造前后对比 + 步骤 + 回滚），诊断脚本收进 `scripts/mesh-5g-backhaul.sh`，原仓库已归档 |
 | 2026-12-20 | **仓库改名 `360t7-mesh` → `360t7`**：卧室 AP 停用后主线已是单机优化（固件/升级、代理、去广告、服务精简），mesh 降级为 §0–§8 存档；同步 README 标题与状态块、§1/§2 标题、仓库结构树、内部链接与 `proxy/README.md` 交叉引用（旧 URL 由 GitHub 301 跳转） |
 | 2026-12-13 | **固件升级事故 + 全新恢复 + install.sh 增强**：① 网页 sysupgrade 选"保留配置"仍丢配置——升级写入中断（mihomo 内核截断成 36MB、运维脚本/网段/PPPoE 全丢）；靠升级前 LuCI 全量备份（含完整 57MB 内核）全新恢复。教训：**升级前先生成备份**、优先 SSH `sysupgrade`、升级后跑验收清单；② 固件升 R26.12.10（内核 6.18.67），固件镜像入仓库 `firmware/`；③ **install.sh 新增第 9 步 BBR**（turboacc `bbr_cca=1` + `/etc/sysctl.d/99-bbr.conf` 并写入 sysupgrade.conf；本内核不支持运行时改 qdisc，fq_codel 下 BBR 照常工作）与第 10 步**服务菜单清理**（卸 PassWall 等 14 个应用+语言包，保留 firewall/turboacc，清残留；LuCI 服务菜单现只剩「代理管理」） |
@@ -638,10 +639,10 @@ Mesh 打通之后，同一套网络里再叠加「出国 + 去广告」。完整
 **[proxy/README.md](proxy/README.md)**，这里只列要点：
 
 ```
-LAN 客户端 → dnsmasq:53 → mihomo DNS:1053（redir-host，DoH 上游）
+LAN 客户端 → dnsmasq:53 → mihomo DNS:1053（fake-ip + fake-ip-filter 含 geosite:cn，DoH 上游）
                         ↘ TUN(mihomo0) → 规则分流
                                           ├─ RULE-SET,adblock → REJECT
-                                          ├─ 内网 / GEOIP,CN → DIRECT（国内 IP 旁路 TUN，481Mbps 满速）
+                                          ├─ 内网 / GEOIP,CN → DIRECT（国内 IP 旁路 TUN，800M+ 满速）
                                           └─ 其余 → Proxy（地区组 / Auto / DIRECT）
 ```
 
@@ -657,7 +658,7 @@ LAN 客户端 → dnsmasq:53 → mihomo DNS:1053（redir-host，DoH 上游）
 | 节点详情 | 延迟列表点节点名展开类型/服务器/端口/传输/加密 |
 | 全局模式 | rule（规则分流）/ global（全局代理）一键切换 |
 | 日志查看 | 最近 30 条 mihomo 日志，error/warning 着色 |
-| 国内旁路 | `tun.route-exclude-address` 7456 条中国 IP 段不走 TUN，国内 Speedtest 132→481Mbps |
+| 国内旁路 | `tun.route-exclude-address` 8766 条中国 IP 段（v4+v6）不走 TUN；**必须配合 `fake-ip-filter: geosite:cn`**（fake-ip 下不返真实 IP 就永远不命中）。国内 Speedtest 132→800M+ |
 
 ```sh
 # 部署（内核需先放到 /usr/bin/mihomo）

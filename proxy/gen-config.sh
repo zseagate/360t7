@@ -107,6 +107,10 @@ dns:
     - '*.direct'
     - '*.localhost'
     - '+.push.apple.com'
+    # 关键：国内域名必须返回真实 IP，否则 tun.route-exclude-address 永远不命中
+    # （fake-ip 下客户端只拿到 198.18.x.x，按真实 IP 的国内旁路形同虚设，
+    #   全部流量灌进 TUN，实测国内只有 111Mbps）。2026-12-22 补。
+    - 'geosite:cn'
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
