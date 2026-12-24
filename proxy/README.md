@@ -64,19 +64,34 @@ dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（fake-ip + fake-ip-filt
 
 ## 4. 安装内核
 
-```sh
-# 在路由器上直接下载（ghfast.top 镜像实测通；本机直连 GitHub 常被 reset，别用本机下）
-ssh root@192.168.9.1 'curl -sL -o /tmp/mihomo.gz \
-  https://ghfast.top/https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz'
+推荐直接用仓库内的 `fetch-mihomo.sh`：**jsDelivr 优先、raw.githubusercontent 兜底**，
+下载后强制校验 sha256 再安装，适合国内网络（raw GitHub 常被 reset / 超时）。
 
-# 验证 gz 完整后替换（⚠️ 必须先停 mihomo，见坑 12）
+```sh
+# 在路由器上跑（需联网）：
+sh fetch-mihomo.sh            # 下载 -> 校验 -> 安装 /usr/bin/mihomo -> 重启服务
+sh fetch-mihomo.sh --check    # 只校验已安装内核是否完整（升级后先跑这个）
+
+# 镜像直达（jsDelivr 走的是同一份 GitHub 文件，国内通常可达）：
+#   https://cdn.jsdelivr.net/gh/zseagate/360t7@master/proxy/bin/mihomo-linux-arm64-v1.19.35.gz
+```
+
+手动方式（镜像不通时的备用；⚠️ 必须先停 mihomo，见坑 12）：
+
+```sh
+ssh root@192.168.9.1 'curl -sL -o /tmp/mihomo.gz \
+  https://ghfast.top/https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-arm64-v1.19.35.gz'
+
 ssh root@192.168.9.1 'gzip -t /tmp/mihomo.gz && \
   /etc/init.d/mihomo stop && \
   gunzip -c /tmp/mihomo.gz > /usr/bin/mihomo && chmod 755 /usr/bin/mihomo && \
   /usr/bin/mihomo -v && /etc/init.d/mihomo start'
 ```
 
-当前内核版本：**v1.19.34**（arm64，Mihomo Meta）。
+当前内核版本：**v1.19.35**（arm64，Mihomo Meta）。仓库内镜像的 gz sha256 =
+`92512b27…`，解压后二进制 sha256 = `482a2c24…`（`SHA256SUMS` 里也有）。
+
+> 升级后若 `mihomo -v` 段错误（升级写坏内核），`fetch-mihomo.sh` 会按镜像重新拉取并校验修复。
 
 需要 `kmod-tun`，确认 `/dev/net/tun` 存在：
 

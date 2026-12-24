@@ -168,8 +168,19 @@ luci-i18n-upnp-zh-cn luci-i18n-upnp-en luci-i18n-zerotier-zh-cn"
 	run opkg remove --force-removal-of-dependent-packages mwan3 haproxy appfilter \
 		ddns-scripts ddns-scripts-services ddnsto miniupnpd-iptables smartdns ttyd zerotier 2>/dev/null || true
 	run killall ttyd 2>/dev/null || true
+
+	# 升级后自动清理：部署 purge-bundled + 首启自检 init，并记录当前固件版本
+	run cp "$SRC/purge-bundled.sh" /usr/sbin/purge-bundled
+	run cp "$SRC/postupgrade.init" /etc/init.d/bleachwrt-postupgrade
+	run chmod 755 /usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade
+	run /etc/init.d/bleachwrt-postupgrade enable
+	run sh -c '. /etc/openwrt_release 2>/dev/null; mkdir -p /etc/bleachwrt; \
+		echo "${DISTRIB_REVISION:-unknown}" > /etc/bleachwrt/fwrev'
+	run sh -c 'for f in /usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade /etc/bleachwrt/; do \
+		grep -qx "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf; done'
+	run /usr/sbin/purge-bundled
 else
-	echo "  [dry] 卸载服务菜单应用 + 基础包 + 清残留"
+	echo "  [dry] 卸载服务菜单应用 + 基础包 + 清残留；部署升级后自动清理（purge-bundled + 首启自检）"
 fi
 
 say "11. 启动服务"
