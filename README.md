@@ -705,6 +705,8 @@ sh proxy/install.sh
     ├── regions.conf                 ← 地区分组定义
     ├── mihomo.init                  ← procd 自启（DNS 就绪后再切）
     ├── dns-chain.sh                 ← DNS 链切换唯一实现（init/switch 共用）
+    ├── mirror.sh                    ← GitHub 下载镜像策略（jsDelivr/gh-proxy 共用）
+    ├── dns-chain-selftest.sh        ← dns-chain.sh 单元自测（本地执行）
     ├── bin/
     │   └── mihomo-linux-arm64-v1.19.35.gz ← 当前内核二进制（与设备 /usr/bin/mihomo 一致）
     ├── adblock-update.sh            ← 广告规则自动更新

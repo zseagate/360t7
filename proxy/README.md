@@ -51,6 +51,8 @@ dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（fake-ip + fake-ip-filt
 | `regions.conf` | `/etc/mihomo/regions.conf` | 地区分组定义，格式 `显示名|节点名正则` |
 | `mihomo.init` | `/etc/init.d/mihomo` | procd 自启（respawn）；启动后等 DNS 就绪再切 |
 | `dns-chain.sh` | `/usr/lib/mihomo/dns-chain.sh` | DNS 链（`noresolv`/`server=1053`）切换的**唯一实现**，init 与 switch 共用 |
+| `mirror.sh` | `/usr/lib/mihomo/mirror.sh` | GitHub 下载镜像策略（jsDelivr/gh-proxy），`install.sh` 与 `fetch-mihomo.sh` 共用 |
+| `dns-chain-selftest.sh` | （本地执行） | `dns-chain.sh` 单元自测（桩替换 uci/netstat，输出 PASS/FAIL） |
 | `adblock-update.sh` | `/usr/sbin/adblock-update` | 下载 anti-AD → 转纯域名 → 热重载 |
 | `mihomo-backup.sh` | `/usr/sbin/mihomo-backup` | 备份/恢复/轮转（保留 7 份，内容去重） |
 | `www/mihomo/index.html` | `/www/mihomo/index.html` | 中文管理页（订阅增删、停启、出口切换、密钥） |

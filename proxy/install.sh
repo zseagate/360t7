@@ -15,6 +15,8 @@ DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
 
 SRC=$(cd "$(dirname "$0")" && pwd)
+# 统一镜像策略（install.sh 与 fetch-mihomo.sh 共用）
+[ -f "$SRC/mirror.sh" ] && . "$SRC/mirror.sh"
 
 say() { printf '\033[36m== %s\033[0m\n' "$*"; }
 run() { if [ "$DRY" -eq 1 ]; then echo "  [dry] $*"; else "$@"; fi; }
@@ -44,6 +46,7 @@ run cp "$SRC/gen-config.sh"          /etc/mihomo/gen-config.sh
 run cp "$SRC/regions.conf"           /etc/mihomo/regions.conf
 run cp "$SRC/mihomo.init"            /etc/init.d/mihomo
 run cp "$SRC/dns-chain.sh"           /usr/lib/mihomo/dns-chain.sh
+run cp "$SRC/mirror.sh"              /usr/lib/mihomo/mirror.sh
 run cp "$SRC/adblock-update.sh"      /usr/sbin/adblock-update
 run cp "$SRC/mihomo-backup.sh"       /usr/sbin/mihomo-backup
 run cp "$SRC/mihomo-switch.sh"       /usr/sbin/mihomo-switch
@@ -63,6 +66,7 @@ run cp "$SRC/postupgrade.init"       /etc/init.d/bleachwrt-postupgrade
 
 run chmod 755 /etc/mihomo/gen-config.sh /etc/init.d/mihomo \
 	/usr/lib/mihomo/dns-chain.sh \
+	/usr/lib/mihomo/mirror.sh \
 	/usr/sbin/adblock-update /usr/sbin/mihomo-backup \
 	/usr/sbin/mihomo-switch /usr/sbin/chinaip-update /usr/sbin/fetch-mihomo \
 	/usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade \
@@ -104,6 +108,7 @@ run uci commit firewall
 say "7. 加入 sysupgrade 保留清单"
 if [ "$DRY" -eq 0 ]; then
 	for f in /etc/mihomo/ /usr/bin/mihomo /etc/init.d/mihomo /usr/lib/mihomo/dns-chain.sh \
+	         /usr/lib/mihomo/mirror.sh \
 	         /www/mihomo/ /www/cgi-bin/mihomo-sub /usr/sbin/adblock-update /usr/sbin/mihomo-backup \
 	         /usr/sbin/mihomo-switch /usr/sbin/chinaip-update /usr/sbin/fetch-mihomo \
 	         /usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade /etc/bleachwrt/ \
@@ -171,15 +176,9 @@ if [ -f /etc/mihomo/ui/index.html ]; then
 	echo "  面板已存在，跳过下载"
 else
 	ok=0
-	for u in \
-		"https://gh-proxy.com/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz" \
-		"https://ghproxy.net/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz"; do
-		if curl -sL -m 120 -o /tmp/mcd.tgz "$u" 2>/dev/null && gzip -t /tmp/mcd.tgz 2>/dev/null; then
-			ok=1
-			echo "  下载成功: $u"
-			break
-		fi
-	done
+	if mirror_release /tmp/mcd.tgz 'gzip -t /tmp/mcd.tgz' MetaCubeX/metacubexd latest compressed-dist.tgz; then
+		ok=1
+	fi
 	if [ "$ok" -eq 1 ]; then
 		run mkdir -p /etc/mihomo/ui
 		run tar xzf /tmp/mcd.tgz -C /etc/mihomo/ui

@@ -34,21 +34,16 @@ fi
 TMP="/tmp/mihomo.gz.$$"
 trap 'rm -f "$TMP" "${TMP%.gz}"' EXIT
 
-MIRRORS="
-https://cdn.jsdelivr.net/gh/$REPO@$REF/$GZ
-https://raw.githubusercontent.com/$REPO/$REF/$GZ
-"
-
-ok=0
-for url in $MIRRORS; do
-	echo "→ 尝试 $url"
-	if curl -fsSL -m 300 -o "$TMP" "$url"; then
-		got=$(sha256sum "$TMP" | cut -d' ' -f1)
-		if [ "$got" = "$EXPECT_GZ" ]; then ok=1; break; fi
-		echo "  ⚠️  校验不符（$got），换下一个镜像"
-	fi
+# 载入统一镜像策略（仓库内 or 设备部署位置 /usr/lib/mihomo/mirror.sh）
+for _m in "$(dirname "$0")/mirror.sh" /usr/lib/mihomo/mirror.sh; do
+	[ -f "$_m" ] && { . "$_m"; break; }
 done
-[ "$ok" = "1" ] || { echo "❌ 所有镜像下载/校验失败"; exit 1; }
+command -v mirror_raw >/dev/null 2>&1 || { echo "❌ 缺少 mirror.sh"; exit 1; }
+
+echo "→ 下载内核（jsDelivr → raw.githubusercontent）"
+if ! mirror_raw "$TMP" "sha256sum '$TMP' | grep -q '^$EXPECT_GZ'" "$REPO" "$REF" "$GZ"; then
+	echo "❌ 所有镜像下载/校验失败"; exit 1
+fi
 
 gunzip -c "$TMP" > "${TMP%.gz}"
 gotb=$(sha256sum "${TMP%.gz}" | cut -d' ' -f1)
