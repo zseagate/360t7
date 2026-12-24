@@ -28,11 +28,13 @@ write_excl() {
 	if [ "${1:-0}" -eq 1 ]; then
 		cat > "$EXCL_TMP" <<'EOF'
 etc/mihomo/cache.db
+etc/mihomo/downloadUI.tmp
 etc/mihomo/providers
 EOF
 	else
 		cat > "$EXCL_TMP" <<'EOF'
 etc/mihomo/ui
+etc/mihomo/downloadUI.tmp
 etc/mihomo/GeoSite.dat
 etc/mihomo/cache.db
 etc/mihomo/geoip.metadb
