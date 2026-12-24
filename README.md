@@ -1,20 +1,21 @@
 # 360T7 单机优化：固件 / 升级、mihomo TUN 代理 + 去广告、BBR（附双机 802.11s Mesh 存档）
 
-> **当前状态**：客厅 360T7（bleachwrt mini **R26.12.10** / 内核 6.18.67）单机运行，网段 `192.168.9.0/24`
+> **当前状态**：客厅 360T7（bleachwrt mini **25.12.6 r8458** / 内核 6.18.69）单机运行，网段 `192.168.9.0/24`
 > （`.1` 主路由 PPPoE；卧室 AP 2026-12-09 起停用）。5G ch149/HE80 纯 AP，叠加
 > **mihomo 代理 + 广告拦截 + 中文管理页**（纯 TUN 模式）+ **BBR** 拥塞控制。
 > 详见下方更新记录。
 
-> 一台 360 T7 路由器（MediaTek Filogic MT7981，OpenWrt 24.10 / bleachwrt mini）的长期折腾记录。
+> 一台 360 T7 路由器（MediaTek Filogic MT7981，OpenWrt 25.12 / bleachwrt mini）的长期折腾记录。
 > 主线是**单机优化**：固件与升级流程、mihomo TUN 透明代理、anti-AD 去广告、中文网页订阅管理、
 > 服务精简与 BBR；§0–§8 保留**两台组 802.11s mesh 无线回程 + 同 SSID 无缝漫游**的完整实战存档
 > （含 `frequency=5745.0` 浮点坑），将来加第二台时可直接照做。
 > 本文不含真实 SSID / 密码 / MAC，示例一律用占位名。
 
 - 作者：zseagate
-- 日期：2026-12-20
+- 日期：2026-12-22
 - 设备：360 T7（现单机运行；卧室 AP 已停用，双机方案见 §0–§8 存档）
-- 固件：bleachwrt mini R26.12.10（OpenWrt 24.10.5，`mediatek/filogic`，内核 6.18.67；镜像见 `firmware/`）
+- 固件：bleachwrt mini **25.12.6 r8458-b42f68093**（OpenWrt 25.12.6，`mediatek/filogic`，内核 6.18.69；镜像见 `firmware/`）
+- mihomo：**v1.19.35**（linux/arm64，go1.26.12；二进制存档见 `proxy/bin/`，校验值见 `SHA256SUMS`）
 - 固件下载：[v2026.12.02 release](https://github.com/zseagate/360t7/releases/tag/v2026.12.02)（更新版镜像直接放仓库 `firmware/`）
 
 ---
@@ -23,6 +24,7 @@
 
 | 日期 | 内容 |
 |---|---|
+| 2026-12-22 | **固件/内核入库存档（版本一致性）**：`firmware/` 补 25.12.6 r8458 镜像（sha256 已与设备核对），20261210 留作回滚；新增 `proxy/bin/mihomo-linux-arm64-v1.19.35.gz`（20MB，解压后 sha256 = 设备 `/usr/bin/mihomo` 的 `482a2c24…`）；根目录新增 `SHA256SUMS`；`.gitignore` 不再排除内核包 |
 | 2026-12-22 | **fake-ip × 国内旁路冲突（国内 111Mbps → 800M+）**：升级重建后代理一开国内只有 111Mbps。两因叠加：① overlay 丢失重建后 `china_ip_list.txt` 没生成，`route-exclude-address` 退化成 `0.0.0.0/32`；② DNS 切 `fake-ip` 后客户端只拿到 `198.18.x.x`，按真实 IP 匹配的国内旁路永远不命中，全部流量灌进 TUN。修法：`fake-ip-filter` 加 `geosite:cn`（国内域名返真实 IP）+ 重跑 `chinaip-update`（8766 条）；关代理 810Mbps、开代理国内同速 |
 | 2026-12-21 | **仓库瘦身 + 并入 5G 回程记录**：删除误提交的 `proxy/gen-config.sh.bak`、`scripts/` 下与 `proxy/` 完全重复的 `pre-upgrade-backup.sh` / `upgrade-check.sh`；原独立仓库 `360t7-mesh-5g-backhaul` 并入本篇 §1.1（改造前后对比 + 步骤 + 回滚），诊断脚本收进 `scripts/mesh-5g-backhaul.sh`，原仓库已归档 |
 | 2026-12-20 | **仓库改名 `360t7-mesh` → `360t7`**：卧室 AP 停用后主线已是单机优化（固件/升级、代理、去广告、服务精简），mesh 降级为 §0–§8 存档；同步 README 标题与状态块、§1/§2 标题、仓库结构树、内部链接与 `proxy/README.md` 交叉引用（旧 URL 由 GitHub 301 跳转） |
@@ -682,8 +684,10 @@ sh proxy/install.sh
 360t7/
 ├── README.md                        ← 本篇（主线：单机优化；§0–§8 为双机 mesh 存档）
 ├── LICENSE                          ← MIT
+├── SHA256SUMS                       ← 固件 + mihomo 内核校验值（版本一致性核对用）
 ├── firmware/
-│   └── bleachwrt-mini-*.bin         ← 当前固件镜像（bleachwrt mini R26.12.10）
+│   ├── bleachwrt-mini-20261221-*.bin ← 当前固件（25.12.6 r8458，内核 6.18.69）
+│   └── bleachwrt-mini-20261210-*.bin ← 上一版（回滚用，R26.12.10）
 ├── patches/                         ← mesh 存档相关（仅双机组网时需要）
 │   ├── fix-mesh-frequency.sh        ← 根治 mesh "frequency=5745.0" bug（2.4G 同样需要）
 │   └── apply-mesh-config.example.sh ← 两台的 uci 配置成稿（已脱敏）
@@ -700,6 +704,8 @@ sh proxy/install.sh
     ├── gen-config.sh                ← 由订阅生成 config.yaml（含地区分组 + TUN 旁路）
     ├── regions.conf                 ← 地区分组定义
     ├── mihomo.init                  ← procd 自启
+    ├── bin/
+    │   └── mihomo-linux-arm64-v1.19.35.gz ← 当前内核二进制（与设备 /usr/bin/mihomo 一致）
     ├── adblock-update.sh            ← 广告规则自动更新
     ├── chinaip-update.sh            ← 国内 IP 旁路表自动更新（cron 周一 05:00）
     ├── mihomo-backup.sh             ← 备份/恢复/轮转

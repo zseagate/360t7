@@ -1038,3 +1038,35 @@ ip route get 1.1.1.1                     # via 198.18.0.2 dev mihomo0 table 2022
 **实测**：WDS 信号 -54dBm、780/866Mbps、ping RT-AC54U 0.98ms、ping 打印机 31ms、0% 丢包——稳定。
 
 **教训**：360T7 与 RT-AC54U 距离下 2.4G WDS 信号太弱（-103dBm），5G（-54dBm）反而更好——5G 虽与 AP 同 radio 但信号足够强，WDS 重传可接受。
+---
+
+## 2026-12-22 版本存档：固件与 mihomo 内核入库
+
+仓库现在保存**与设备实际运行一致的版本**，换机 / 重刷 / 回滚直接取用，不再依赖外部下载源。
+
+| 产物 | 仓库路径 | sha256（前 8 位） |
+|---|---|---|
+| 固件 25.12.6 r8458（当前） | `firmware/bleachwrt-mini-20261221-*.bin` | `ab9e0bc5` |
+| 固件 R26.12.10（回滚用） | `firmware/bleachwrt-mini-20261210-*.bin` | `d04a660a` |
+| mihomo v1.19.35 压缩包 | `proxy/bin/mihomo-linux-arm64-v1.19.35.gz` | `92512b27` |
+| mihomo 解压后（= `/usr/bin/mihomo`） | — | `482a2c24` |
+
+完整校验值见根目录 `SHA256SUMS`。
+
+**恢复内核**：
+
+```sh
+gzip -dc proxy/bin/mihomo-linux-arm64-v1.19.35.gz > /usr/bin/mihomo
+chmod +x /usr/bin/mihomo
+/usr/bin/mihomo -v      # 必须是 v1.19.35：v1.19.34 在 6.18.69 上连 -v 都 segfault
+```
+
+**核对版本一致性**：
+
+```sh
+sha256sum firmware/bleachwrt-mini-20261221-*.bin        # 应为 ab9e0bc5…
+ssh root@192.168.9.1 sha256sum /usr/bin/mihomo           # 应为 482a2c24…
+ssh root@192.168.9.1 'cat /etc/openwrt_release | grep DISTRIB_RELEASE'  # 25.12.6
+```
+
+> 注：`.gitignore` 原本排除 `mihomo-v*-arm64.gz`，2026-12-22 起改为入库，保证"仓库版本 = 设备版本"。
