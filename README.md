@@ -12,9 +12,9 @@
 > 本文不含真实 SSID / 密码 / MAC，示例一律用占位名。
 
 - 作者：zseagate
-- 日期：2026-12-22
+- 日期：2026-12-25
 - 设备：360 T7（现单机运行；卧室 AP 已停用，双机方案见 §0–§8 存档）
-- 固件：bleachwrt mini **25.12.6 r8458-b42f68093**（OpenWrt 25.12.6，`mediatek/filogic`，内核 6.18.69；镜像见 `firmware/`）
+- 固件：bleachwrt mini **25.12.7 r8471-c6e446b17**（OpenWrt 25.12.7，`mediatek/filogic`，内核 6.18.69；镜像见 `firmware/`）
 - mihomo：**v1.19.35**（linux/arm64，go1.26.12；二进制存档见 `proxy/bin/`，校验值见 `SHA256SUMS`）
 - 固件下载：[v2026.12.02 release](https://github.com/zseagate/360t7/releases/tag/v2026.12.02)（更新版镜像直接放仓库 `firmware/`）
 
@@ -24,6 +24,7 @@
 
 | 日期 | 内容 |
 |---|---|
+| 2026-12-25 | **升级 25.12.7 r8471 + 修复 uhttpd 预认证 RCE（GHSA-788h-w5m4-j5xv）**：`firmware/` 仅保留最新修复版 20261224（25.12.7），移除含漏洞的 20261210/20261221；升级写坏 mihomo 内核已用 `fetch-mihomo` 重装；新增升级后自动清理固件自带服务（`purge-bundled` + `bleachwrt-postupgrade`） |
 | 2026-12-22 | **固件/内核入库存档（版本一致性）**：`firmware/` 补 25.12.6 r8458 镜像（sha256 已与设备核对），20261210 留作回滚；新增 `proxy/bin/mihomo-linux-arm64-v1.19.35.gz`（20MB，解压后 sha256 = 设备 `/usr/bin/mihomo` 的 `482a2c24…`）；根目录新增 `SHA256SUMS`；`.gitignore` 不再排除内核包 |
 | 2026-12-22 | **fake-ip × 国内旁路冲突（国内 111Mbps → 800M+）**：升级重建后代理一开国内只有 111Mbps。两因叠加：① overlay 丢失重建后 `china_ip_list.txt` 没生成，`route-exclude-address` 退化成 `0.0.0.0/32`；② DNS 切 `fake-ip` 后客户端只拿到 `198.18.x.x`，按真实 IP 匹配的国内旁路永远不命中，全部流量灌进 TUN。修法：`fake-ip-filter` 加 `geosite:cn`（国内域名返真实 IP）+ 重跑 `chinaip-update`（8766 条）；关代理 810Mbps、开代理国内同速 |
 | 2026-12-21 | **仓库瘦身 + 并入 5G 回程记录**：删除误提交的 `proxy/gen-config.sh.bak`、`scripts/` 下与 `proxy/` 完全重复的 `pre-upgrade-backup.sh` / `upgrade-check.sh`；原独立仓库 `360t7-mesh-5g-backhaul` 并入本篇 §1.1（改造前后对比 + 步骤 + 回滚），诊断脚本收进 `scripts/mesh-5g-backhaul.sh`，原仓库已归档 |
@@ -686,8 +687,7 @@ sh proxy/install.sh
 ├── LICENSE                          ← MIT
 ├── SHA256SUMS                       ← 固件 + mihomo 内核校验值（版本一致性核对用）
 ├── firmware/
-│   ├── bleachwrt-mini-20261221-*.bin ← 当前固件（25.12.6 r8458，内核 6.18.69）
-│   └── bleachwrt-mini-20261210-*.bin ← 上一版（回滚用，R26.12.10）
+│   └── bleachwrt-mini-20261224-*.bin ← 当前固件（25.12.7 r8471，内核 6.18.69）
 ├── patches/                         ← mesh 存档相关（仅双机组网时需要）
 │   ├── fix-mesh-frequency.sh        ← 根治 mesh "frequency=5745.0" bug（2.4G 同样需要）
 │   └── apply-mesh-config.example.sh ← 两台的 uci 配置成稿（已脱敏）
