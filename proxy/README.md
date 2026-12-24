@@ -110,31 +110,32 @@ ls -l /dev/net/tun || opkg install kmod-tun
 ```sh
 # 先把本目录拷到路由器
 scp -r proxy root@192.168.9.1:/tmp/
-ssh root@192.168.9.1 'sh /tmp/proxy/install.sh --dry-run'   # 先看要做什么
-ssh root@192.168.9.1 'sh /tmp/proxy/install.sh'
+ssh root@192.168.9.1 'sh /tmp/proxy/install.sh --self-test --dry-run'  # 自测 + 预览
+ssh root@192.168.9.1 'sh /tmp/proxy/install.sh --self-test'            # 自测 + 部署
 ```
 
 `install.sh` 会做这些事（可重复执行）：
 
 1. 检查内核 / `/dev/net/tun` / overlay 余量；
-2. 安装脚本、页面、LuCI 菜单、看门狗、UI 补丁脚本；
+2. 安装脚本、页面、LuCI 菜单、看门狗、镜像/自测脚本（`apply-ui-patch` 仅旧版手动用）；
 3. 生成 secret（已存在则保留）；
 4. 生成初始配置（此时无订阅，全部直连）；
-5. `dnsmasq` 设 `noresolv=1` + `server=127.0.0.1#1053`（**注意是 `add_list`，见坑 2**）+ 显式下发 DHCP option 6（`dhcp.lan.dhcp_option=6,192.168.9.1`）；
+5. 显式下发 DHCP option 6（客户端 DNS = 路由器 LAN IP，自动从 `network.lan.ipaddr` 推导）；
+   DNS 链（`noresolv=1` + `server=127.0.0.1#1053`）**不在此设置**——由 `mihomo.init` 启动后
+   确认 1053 就绪再切，未就绪回退系统 DNS（见 `dns-chain.sh`，**`add_list` 见坑 2**）；
 6. `mihomo0` 加入 LAN 防火区域（**代理开/关都不可删**，清理服务时 NEVER 动 `firewall.@zone[0].device` 里的 mihomo0）；
 7. 写 `/etc/sysupgrade.conf` 保留清单；
 8. **IPv6 NAT**：fw3 不自动生成 masq_i6，手动写 `/etc/firewall.user` 的 `ip6tables` 规则（见坑 14）；
 9. **BBR 拥塞控制**：`turboacc.config.bbr_cca=1`（turboacc init 读此键，开机自启即启用）+
    `/etc/sysctl.d/99-bbr.conf` 兜底固化（并写入 sysupgrade.conf 保留清单，否则下次升级丢失）。
    注意：本内核不支持运行时改 qdisc（写 `fq` 静默失败），`fq_codel` 下 BBR 照常工作；
-10. **卸载服务菜单里不需要的 LuCI 应用**（PassWall/ddns/mwan3/upnp 等 14 个 + 语言包），
-    保留 `luci-app-firewall`（核心）、`luci-app-turboacc`（BBR 载体）、代理管理；
-    同时清残留（防火墙 include / `/etc/config` 配置 / LuCI lua 与 view）；
-    再卸单路由不需要的基础包（mwan3/haproxy/appfilter/ddns-scripts/ddnsto/miniupnpd/smartdns/ttyd/zerotier）；
+10. **清理固件自带服务**：统一由 `purge-bundled` 处理（PassWall/OAF/DDNS/DDNSTO/UPnP/
+    ZeroTier/SmartDNS/ttyd/mwan3/haproxy 等，含 LuCI/配置/防火墙残留），并部署升级后自动清理
+    （`purge-bundled` + `bleachwrt-postupgrade`）；
 11. 启动服务；
 12. **部署 metacubexd 节点面板**（`:9090/ui/`，已有则跳过）：镜像下载 compressed-dist.tgz →
-    解压到 `/etc/mihomo/ui` → 放 `connect.html` 免登录页 → 注入版本标签 → 打 UI 补丁（`?secret=`
-    直连 + Core 版本号）→ 重启 mihomo。下载失败不阻断安装，可稍后手动补装；
+    解压到 `/etc/mihomo/ui` → 放 `connect.html` 免登录页 → 注入版本标签 → 重启 mihomo
+    （免登录由 `connect.html` 写 localStorage 端点完成）。下载失败不阻断安装，可稍后手动补装；
 13. 首次拉取广告规则；
 14. 加 cron（每周一 4:00 备份 KEEP=7、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗）；删固件自带 coremark cron。
 

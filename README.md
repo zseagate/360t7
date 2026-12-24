@@ -665,8 +665,8 @@ LAN 客户端 → dnsmasq:53 → mihomo DNS:1053（fake-ip + fake-ip-filter 含 
 
 ```sh
 # 部署（内核需先放到 /usr/bin/mihomo）
-sh proxy/install.sh --dry-run
-sh proxy/install.sh
+sh proxy/install.sh --self-test --dry-run   # 先自测再预览
+sh proxy/install.sh --self-test             # 自测 + 部署
 ```
 
 ⚠️ 五个关键点（详见 proxy/README.md 排坑）：
@@ -700,7 +700,7 @@ sh proxy/install.sh
 │   └── patch-turboacc-dns.sh        ← Turbo ACC DNS 守卫补丁
 └── proxy/                           ← 主线：代理 + 去广告 + 运维脚本
     ├── README.md                    ← 完整说明与排坑
-    ├── install.sh                   ← 一键部署（支持 --dry-run，幂等）
+    ├── install.sh                   ← 一键部署（--dry-run / --self-test，幂等）
     ├── gen-config.sh                ← 由订阅生成 config.yaml（含地区分组 + TUN 旁路）
     ├── regions.conf                 ← 地区分组定义
     ├── mihomo.init                  ← procd 自启（DNS 就绪后再切）

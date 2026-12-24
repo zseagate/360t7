@@ -6,13 +6,22 @@
 #
 # 用法：
 #   sh install.sh --dry-run     # 只打印将要做什么
-#   sh install.sh               # 真正执行
+#   sh install.sh --self-test   # 先跑 dns-chain 单元自测，通过后再部署
+#   sh install.sh               # 直接执行
+#   （可组合：--self-test --dry-run）
 #
 # 前置：先把 mihomo 内核放到 /usr/bin/mihomo（可用 /usr/sbin/fetch-mihomo 或见 README）
 set -eu
 
 DRY=0
-[ "${1:-}" = "--dry-run" ] && DRY=1
+SELFTEST=0
+for a in "$@"; do
+	case "$a" in
+		--dry-run)   DRY=1 ;;
+		--self-test) SELFTEST=1 ;;
+		*) echo "未知参数: $a（可用 --dry-run / --self-test）"; exit 1 ;;
+	esac
+done
 
 SRC=$(cd "$(dirname "$0")" && pwd)
 # 统一镜像策略（install.sh 与 fetch-mihomo.sh 共用）
@@ -20,6 +29,19 @@ SRC=$(cd "$(dirname "$0")" && pwd)
 
 say() { printf '\033[36m== %s\033[0m\n' "$*"; }
 run() { if [ "$DRY" -eq 1 ]; then echo "  [dry] $*"; else "$@"; fi; }
+
+if [ "$SELFTEST" -eq 1 ]; then
+	say "self-test. dns-chain 单元自测（不碰真实系统）"
+	if [ -f "$SRC/dns-chain-selftest.sh" ]; then
+		if sh "$SRC/dns-chain-selftest.sh"; then
+			echo "  ✅ dns-chain 自测通过"
+		else
+			echo "  ❌ dns-chain 自测失败，已中止部署"; exit 1
+		fi
+	else
+		echo "  [warn] 缺少 dns-chain-selftest.sh，跳过自测"
+	fi
+fi
 
 say "0. 环境检查"
 [ -x /usr/bin/mihomo ] || { echo "缺少 /usr/bin/mihomo，请先安装内核（可用 /usr/sbin/fetch-mihomo 或见 README）"; exit 1; }
