@@ -221,8 +221,8 @@ if [ -f /etc/mihomo/ui/index.html ]; then
 			echo "  已注入版本标签"
 		fi
 	fi
-	# 修补面板 JS（?secret= 直连 + Core 版本号）；面板大版本升级后模式可能不匹配，脚本会告警
-	run sh /usr/sbin/apply-ui-patch.sh
+	# 免登录由 connect.html 写入 localStorage 端点完成；apply-ui-patch 仅保留给旧版面板手动使用，
+	# 不再自动执行（新版 metacubexd 的 JS 模式已变化，自动补丁只会告警）。
 	run /etc/init.d/mihomo restart
 	echo "  面板就绪: http://<路由器IP>:9090/ui/（connect.html 免登录）"
 fi

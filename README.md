@@ -703,7 +703,8 @@ sh proxy/install.sh
     ├── install.sh                   ← 一键部署（支持 --dry-run，幂等）
     ├── gen-config.sh                ← 由订阅生成 config.yaml（含地区分组 + TUN 旁路）
     ├── regions.conf                 ← 地区分组定义
-    ├── mihomo.init                  ← procd 自启
+    ├── mihomo.init                  ← procd 自启（DNS 就绪后再切）
+    ├── dns-chain.sh                 ← DNS 链切换唯一实现（init/switch 共用）
     ├── bin/
     │   └── mihomo-linux-arm64-v1.19.35.gz ← 当前内核二进制（与设备 /usr/bin/mihomo 一致）
     ├── adblock-update.sh            ← 广告规则自动更新
@@ -713,7 +714,7 @@ sh proxy/install.sh
     ├── pre-upgrade-backup.sh        ← 升级前备份
     ├── upgrade-check.sh             ← 升级后自检（含自动修复 DNS 链 / mihomo0 zone）
     ├── wan-watchdog.sh              ← WAN 断线看门狗（cron 每分钟）
-    ├── apply-ui-patch.sh            ← 面板升级后重打 connect.html + 版本标签
+    ├── apply-ui-patch.sh            ← （可选/旧版）面板 JS 补丁；新版用 connect.html
     ├── panel-connect.html           ← 面板免登录页源文件
     ├── panel-version-tag.html       ← 面板版本标签注入片段
     ├── www/

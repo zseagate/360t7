@@ -49,7 +49,8 @@ dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（fake-ip + fake-ip-filt
 |---|---|---|
 | `gen-config.sh` | `/etc/mihomo/gen-config.sh` | 由订阅列表生成 `config.yaml`（含分组/规则），生成前用 `mihomo -t` 校验 |
 | `regions.conf` | `/etc/mihomo/regions.conf` | 地区分组定义，格式 `显示名|节点名正则` |
-| `mihomo.init` | `/etc/init.d/mihomo` | procd 自启（respawn） |
+| `mihomo.init` | `/etc/init.d/mihomo` | procd 自启（respawn）；启动后等 DNS 就绪再切 |
+| `dns-chain.sh` | `/usr/lib/mihomo/dns-chain.sh` | DNS 链（`noresolv`/`server=1053`）切换的**唯一实现**，init 与 switch 共用 |
 | `adblock-update.sh` | `/usr/sbin/adblock-update` | 下载 anti-AD → 转纯域名 → 热重载 |
 | `mihomo-backup.sh` | `/usr/sbin/mihomo-backup` | 备份/恢复/轮转（保留 7 份，内容去重） |
 | `www/mihomo/index.html` | `/www/mihomo/index.html` | 中文管理页（订阅增删、停启、出口切换、密钥） |
@@ -58,7 +59,10 @@ dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（fake-ip + fake-ip-filt
 | `luci/view/mihomo_ui.htm` | `/usr/lib/lua/luci/view/` | LuCI 内嵌 iframe 视图 |
 | `install.sh` | （本地执行） | 一键部署以上全部内容 |
 | `wan-watchdog.sh` | `/usr/bin/wan-watchdog.sh` | WAN 断网自愈（cron 每分钟）+ syslog 快照到 overlay |
-| `apply-ui-patch.sh` | `/usr/sbin/apply-ui-patch.sh` | 修补 metacubexd 面板 JS：`?secret=` 直连 + Core 版本号修复 |
+| `apply-ui-patch.sh` | `/usr/sbin/apply-ui-patch.sh` | （可选/旧版）修补 metacubexd JS；新版登录已由 `connect.html` 处理 |
+
+> DNS 链切换逻辑集中在 `dns-chain.sh`（由 `mihomo.init` 与 `mihomo-switch` 共同 `source`）。
+> 原则：只有 mihomo 的 `127.0.0.1#1053` 真正监听后才把 dnsmasq 指过去，否则回退系统 DNS，避免断网。
 
 ---
 
@@ -205,7 +209,7 @@ GET /cgi-bin/mihomo-sub?speed=1[&node=<节点名>][&bytes=N]
 
 管理页顶部有"打开面板（自动登录）"，也支持单独访问 `:9090/ui/`。`install.sh` 会自动装：
 镜像下载 compressed-dist.tgz（gh-proxy.com / ghproxy.net 兜底，路由器直连 GitHub 不通）→ 解压
-到 `/etc/mihomo/ui` → 放 `connect.html` → 注入版本标签 → 跑 `apply-ui-patch.sh` → 重启 mihomo。
+到 `/etc/mihomo/ui` → 放 `connect.html`（写入 localStorage 端点，实现免登录）→ 注入版本标签 → 重启 mihomo。
 已有面板则整步跳过；下载失败不阻断安装，可手动补装：
 
 ```sh
@@ -213,7 +217,7 @@ cd /tmp && \
 curl -sL -o mcd.tgz https://gh-proxy.com/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz && \
 gzip -t mcd.tgz && mkdir -p /etc/mihomo/ui && tar xzf mcd.tgz -C /etc/mihomo/ui && \
 cp <仓库>/proxy/panel-connect.html /etc/mihomo/ui/connect.html && \
-sh <仓库>/proxy/apply-ui-patch.sh && /etc/init.d/mihomo restart
+/etc/init.d/mihomo restart
 ```
 
 `config.yaml` 里的 `external-ui: ui` 已指向该目录，重启后访问 `http://<路由器IP>:9090/ui/`。
@@ -439,7 +443,10 @@ cron 每分钟检测默认路由，断网自动 `ifup wan` 自愈；每 5 分钟
 
 ---
 
-## 8c. 面板 UI 补丁（apply-ui-patch）
+## 8c. 面板 UI 补丁（apply-ui-patch，可选/旧版）
+
+> 新版流程用 `connect.html` 写入 localStorage 端点实现免登录，**不再需要**本补丁；
+> 仅当使用旧版 metacubexd、且希望 `?secret=` 直连时手动运行。`install.sh` 已不再自动调用。
 
 metacubexd v1.278.1 的 `wRaCi-60.js` 在**没有配置 endpoint** 时有两个 bug：
 
