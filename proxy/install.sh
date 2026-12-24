@@ -1,27 +1,26 @@
 #!/bin/sh
 # install.sh —— 在 OpenWrt 路由器上部署「mihomo 代理 + 广告拦截 + 网页管理」
 #
-# 适合：OpenWrt 24.10 / aarch64（如 360T7 / MT7981），内存 ≥ 200MB，overlay 剩余 ≥ 60MB
+# 适合：OpenWrt 24.10 / aarch64（如 360T7 / MT7981），内存 ≥ 200MB，overlay 剩余 ≥ 10MB
 # 特点：纯 TUN 模式，不依赖 firewall4 / nft 表 inet fw4（老 iptables 固件也能跑）
 #
 # 用法：
 #   sh install.sh --dry-run     # 只打印将要做什么
 #   sh install.sh               # 真正执行
 #
-# 前置：先把 mihomo 内核放到 /usr/bin/mihomo（见 README「安装内核」）
+# 前置：先把 mihomo 内核放到 /usr/bin/mihomo（可用 /usr/sbin/fetch-mihomo 或见 README）
 set -eu
 
 DRY=0
 [ "${1:-}" = "--dry-run" ] && DRY=1
 
 SRC=$(cd "$(dirname "$0")" && pwd)
-API=127.0.0.1:9090
 
 say() { printf '\033[36m== %s\033[0m\n' "$*"; }
 run() { if [ "$DRY" -eq 1 ]; then echo "  [dry] $*"; else "$@"; fi; }
 
 say "0. 环境检查"
-[ -x /usr/bin/mihomo ] || { echo "缺少 /usr/bin/mihomo，请先安装内核（README 里有下载与校验步骤）"; exit 1; }
+[ -x /usr/bin/mihomo ] || { echo "缺少 /usr/bin/mihomo，请先安装内核（可用 /usr/sbin/fetch-mihomo 或见 README）"; exit 1; }
 [ -e /dev/net/tun ] || { echo "缺少 /dev/net/tun（需要 kmod-tun）"; exit 1; }
 avail=$(df -m /overlay | awk 'NR==2{print $4}')
 if [ "$avail" -lt 10 ]; then
@@ -36,7 +35,7 @@ echo "  overlay 可用: ${avail}MB"
 
 say "1. 创建目录"
 for d in /etc/mihomo /etc/mihomo/providers /etc/mihomo/rules /etc/mihomo/ui \
-         /www/mihomo /www/cgi-bin /usr/lib/lua/luci/controller /usr/lib/lua/luci/view; do
+         /usr/lib/mihomo /www/mihomo /www/cgi-bin /usr/lib/lua/luci/controller /usr/lib/lua/luci/view; do
 	run mkdir -p "$d"
 done
 
@@ -44,23 +43,29 @@ say "2. 安装脚本与页面"
 run cp "$SRC/gen-config.sh"          /etc/mihomo/gen-config.sh
 run cp "$SRC/regions.conf"           /etc/mihomo/regions.conf
 run cp "$SRC/mihomo.init"            /etc/init.d/mihomo
+run cp "$SRC/dns-chain.sh"           /usr/lib/mihomo/dns-chain.sh
 run cp "$SRC/adblock-update.sh"      /usr/sbin/adblock-update
 run cp "$SRC/mihomo-backup.sh"       /usr/sbin/mihomo-backup
 run cp "$SRC/mihomo-switch.sh"       /usr/sbin/mihomo-switch
 run cp "$SRC/chinaip-update.sh"      /usr/sbin/chinaip-update
+run cp "$SRC/fetch-mihomo.sh"        /usr/sbin/fetch-mihomo
+run cp "$SRC/purge-bundled.sh"       /usr/sbin/purge-bundled
 run cp "$SRC/wan-watchdog.sh"        /usr/bin/wan-watchdog.sh
-run cp "$SRC/apply-ui-patch.sh"     /usr/sbin/apply-ui-patch.sh
+run cp "$SRC/apply-ui-patch.sh"      /usr/sbin/apply-ui-patch.sh
 run cp "$SRC/www/cgi-bin/mihomo-sub" /www/cgi-bin/mihomo-sub
 run cp "$SRC/www/mihomo/index.html"  /www/mihomo/index.html
 run cp "$SRC/luci/controller/mihomo_ui.lua" /usr/lib/lua/luci/controller/mihomo_ui.lua
 run cp "$SRC/luci/view/mihomo_ui.htm"       /usr/lib/lua/luci/view/mihomo_ui.htm
-# 运维脚本：升级前备份 / 升级后自检（随 proxy/ 目录分发，scp proxy/ 即齐）
 [ -f "$SRC/pre-upgrade-backup.sh" ] && run cp "$SRC/pre-upgrade-backup.sh" /usr/sbin/pre-upgrade-backup
 [ -f "$SRC/upgrade-check.sh" ]     && run cp "$SRC/upgrade-check.sh"     /usr/sbin/upgrade-check
+# 升级后自动清理：首启自检 init（purge-bundled 已在上面安装）
+run cp "$SRC/postupgrade.init"       /etc/init.d/bleachwrt-postupgrade
 
 run chmod 755 /etc/mihomo/gen-config.sh /etc/init.d/mihomo \
+	/usr/lib/mihomo/dns-chain.sh \
 	/usr/sbin/adblock-update /usr/sbin/mihomo-backup \
-	/usr/sbin/mihomo-switch /usr/sbin/chinaip-update \
+	/usr/sbin/mihomo-switch /usr/sbin/chinaip-update /usr/sbin/fetch-mihomo \
+	/usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade \
 	/usr/bin/wan-watchdog.sh /usr/sbin/apply-ui-patch.sh \
 	/www/cgi-bin/mihomo-sub \
 	/usr/sbin/pre-upgrade-backup /usr/sbin/upgrade-check
@@ -78,15 +83,16 @@ fi
 say "4. 生成配置（此时还没有订阅，先跑通直连）"
 run /etc/mihomo/gen-config.sh
 
-say "5. 让 dnsmasq 把 DNS 交给 mihomo"
-run uci set dhcp.@dnsmasq[0].noresolv=1
-# server 是 list 类型，必须用 add_list
-run sh -c "uci -q del_list dhcp.@dnsmasq[0].server='127.0.0.1#1053' 2>/dev/null || true"
-run uci add_list dhcp.@dnsmasq[0].server=127.0.0.1#1053
-# 显式下发 DNS 服务器地址（option 6），确保客户端拿到路由器 DNS
-run sh -c "uci -q del_list dhcp.lan.dhcp_option='6,192.168.9.1' 2>/dev/null || true"
-run uci add_list dhcp.lan.dhcp_option=6,192.168.9.1
+say "5. 下发客户端 DNS（option 6）"
+# DNS 链（noresolv / server=1053）不在这里设置：由 /etc/init.d/mihomo 在 mihomo
+# 启动、确认 1053 就绪后再切；未就绪则回退系统 DNS（见 /usr/lib/mihomo/dns-chain.sh）。
+# 这里只显式下发路由器自身作为客户端 DNS。
+LANIP=$(uci -q get network.lan.ipaddr 2>/dev/null || true)
+[ -n "${LANIP:-}" ] || LANIP=192.168.9.1
+run sh -c "uci -q del_list dhcp.lan.dhcp_option='6,$LANIP' 2>/dev/null || true"
+run uci add_list dhcp.lan.dhcp_option=6,"$LANIP"
 run uci commit dhcp
+echo "  客户端 DNS → $LANIP"
 
 say "6. TUN 接口加入 LAN 区域（否则 LAN→tun 转发会被丢）"
 # ⚠️ mihomo0 必须在防火墙 zone 里，代理开/关都不可删！
@@ -97,9 +103,10 @@ run uci commit firewall
 
 say "7. 加入 sysupgrade 保留清单"
 if [ "$DRY" -eq 0 ]; then
-	for f in /etc/mihomo/ /usr/bin/mihomo /etc/init.d/mihomo /www/mihomo/ \
-	         /www/cgi-bin/mihomo-sub /usr/sbin/adblock-update /usr/sbin/mihomo-backup \
-	         /usr/sbin/mihomo-switch /usr/sbin/chinaip-update \
+	for f in /etc/mihomo/ /usr/bin/mihomo /etc/init.d/mihomo /usr/lib/mihomo/dns-chain.sh \
+	         /www/mihomo/ /www/cgi-bin/mihomo-sub /usr/sbin/adblock-update /usr/sbin/mihomo-backup \
+	         /usr/sbin/mihomo-switch /usr/sbin/chinaip-update /usr/sbin/fetch-mihomo \
+	         /usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade /etc/bleachwrt/ \
 	         /usr/bin/wan-watchdog.sh /usr/sbin/apply-ui-patch.sh \
 	         /usr/lib/lua/luci/controller/mihomo_ui.lua /usr/lib/lua/luci/view/mihomo_ui.htm \
 	         /usr/sbin/pre-upgrade-backup /usr/sbin/upgrade-check; do
@@ -112,12 +119,12 @@ fi
 
 say "8. IPv6 NAT（fw3 不自动生成 masq_i6，手动写 /etc/firewall.user）"
 if [ "$DRY" -eq 0 ]; then
-	run printf '%s\n' "# IPv6 NAT（手动固化，fw3 不自动生成 masq_i6）" \
-		"ip6tables -t nat -A POSTROUTING -s fd67:43a5:d2cc::/48 -o pppoe-wan -j MASQUERADE" \
-		>> /etc/firewall.user
+	run sh -c 'grep -q "ip6tables -t nat -A POSTROUTING" /etc/firewall.user 2>/dev/null || \
+		printf "%s\n" "# IPv6 NAT（手动固化，fw3 不自动生成 masq_i6）" \
+		"ip6tables -t nat -A POSTROUTING -s fd67:43a5:d2cc::/48 -o pppoe-wan -j MASQUERADE" >> /etc/firewall.user'
 	run /etc/init.d/firewall reload
 else
-	echo "  [dry] 追加 IPv6 NAT 到 /etc/firewall.user"
+	echo "  [dry] 追加 IPv6 NAT 到 /etc/firewall.user（幂等）"
 fi
 
 say "9. BBR 拥塞控制"
@@ -136,51 +143,20 @@ else
 	echo "  [dry] turboacc bbr_cca=1 + /etc/sysctl.d/99-bbr.conf"
 fi
 
-say "10. 卸载服务菜单里不需要的 LuCI 应用"
-# 只清「服务」菜单里的应用（PassWall 等），保留：
-#   luci-app-firewall（核心）、luci-app-turboacc（BBR 载体）、代理管理（本脚本装的）
-# ⚠️ NEVER 动 firewall.@zone[0].device 里的 mihomo0（清理服务时它必须留着）
+say "10. 清理固件自带服务（purge-bundled）"
+# 统一由 purge-bundled 处理：停用/卸载 PassWall、OAF、DDNS、DDNSTO、UPnP、ZeroTier、
+# SmartDNS、ttyd、mwan3、haproxy 等，并清掉其 LuCI/配置/防火墙残留。
+# 保留：luci-app-firewall、luci-app-turboacc、代理管理、mihomo0 绑定。
+# ⚠️ NEVER 动 firewall.@zone[0].device 里的 mihomo0。
 if [ "$DRY" -eq 0 ]; then
-	APPS="luci-app-arpbind luci-app-autoreboot luci-app-ddns luci-app-ddnsto \
-luci-app-eqos luci-app-filetransfer luci-app-mwan3 luci-app-oaf \
-luci-app-passwall luci-app-serverchan luci-app-syncdial luci-app-ttyd \
-luci-app-upnp luci-app-zerotier"
-	I18NS="luci-i18n-arpbind-zh-cn luci-i18n-autoreboot-zh-cn luci-i18n-ddns-zh-cn \
-luci-i18n-ddns-en luci-i18n-ddnsto-zh-cn luci-i18n-eqos-zh-cn \
-luci-i18n-filetransfer-zh-cn luci-i18n-mwan3-zh-cn luci-i18n-mwan3-en \
-luci-i18n-oaf-zh-cn luci-i18n-passwall-zh-cn luci-i18n-ttyd-zh-cn \
-luci-i18n-upnp-zh-cn luci-i18n-upnp-en luci-i18n-zerotier-zh-cn"
-	run opkg remove --force-removal-of-dependent-packages $APPS $I18NS
-	# 清残留：防火墙 include / 配置 / LuCI lua 与 view
-	run sh -c 'for s in zerotier miniupnpd passwall passwall_server; do uci -q delete firewall.$s; done; uci -q commit firewall'
-	run rm -f /etc/config/arpbind /etc/config/autoreboot /etc/config/ddns \
-		/etc/config/ddnsto /etc/config/eqos /etc/config/filetransfer \
-		/etc/config/mwan3 /etc/config/oaf /etc/config/passwall \
-		/etc/config/passwall_server /etc/config/serverchan \
-		/etc/config/syncdial /etc/config/upnpd /etc/config/zerotier
-	run rm -rf /usr/lib/lua/luci/controller/{arpbind,autoreboot,ddns,ddnsto,eqos,filetransfer,mwan3,oaf,passwall,serverchan,syncdial,ttyd,upnp,zerotier}.lua \
-		/usr/lib/lua/luci/view/{arpbind,autoreboot,ddns,ddnsto,eqos,filetransfer,mwan3,oaf,passwall,serverchan,syncdial,ttyd,upnp,zerotier} \
-		/www/luci-static/resources/view/{arpbind,autoreboot,ddns,ddnsto,eqos,filetransfer,mwan3,oaf,passwall,serverchan,syncdial,ttyd,upnp,zerotier}
-	run rm -f /tmp/luci-indexcache
-	run /etc/init.d/uhttpd restart
-	echo "  剩余 luci-app: $(opkg list-installed | grep 'luci-app' | awk '{print $1}' | tr '\n' ' ')"
-	# 基础服务包清理（单路由不需要；luci-app 卸载不会带上它们）
-	run opkg remove --force-removal-of-dependent-packages mwan3 haproxy appfilter \
-		ddns-scripts ddns-scripts-services ddnsto miniupnpd-iptables smartdns ttyd zerotier 2>/dev/null || true
-	run killall ttyd 2>/dev/null || true
-
-	# 升级后自动清理：部署 purge-bundled + 首启自检 init，并记录当前固件版本
-	run cp "$SRC/purge-bundled.sh" /usr/sbin/purge-bundled
-	run cp "$SRC/postupgrade.init" /etc/init.d/bleachwrt-postupgrade
-	run chmod 755 /usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade
 	run /etc/init.d/bleachwrt-postupgrade enable
 	run sh -c '. /etc/openwrt_release 2>/dev/null; mkdir -p /etc/bleachwrt; \
 		echo "${DISTRIB_REVISION:-unknown}" > /etc/bleachwrt/fwrev'
-	run sh -c 'for f in /usr/sbin/purge-bundled /etc/init.d/bleachwrt-postupgrade /etc/bleachwrt/; do \
-		grep -qx "$f" /etc/sysupgrade.conf 2>/dev/null || echo "$f" >> /etc/sysupgrade.conf; done'
 	run /usr/sbin/purge-bundled
+	run /etc/init.d/uhttpd restart
+	echo "  剩余 luci-app: $(opkg list-installed | grep 'luci-app' | awk '{print $1}' | tr '\n' ' ')"
 else
-	echo "  [dry] 卸载服务菜单应用 + 基础包 + 清残留；部署升级后自动清理（purge-bundled + 首启自检）"
+	echo "  [dry] 部署/启用升级后自动清理并执行 purge-bundled"
 fi
 
 say "11. 启动服务"
@@ -251,11 +227,11 @@ if [ -f /etc/mihomo/ui/index.html ]; then
 	echo "  面板就绪: http://<路由器IP>:9090/ui/（connect.html 免登录）"
 fi
 
-say "9. 初始化广告规则（需要外网）"
+say "13. 初始化广告规则（需要外网）"
 # mihomo 刚重启时 API/DNS 可能还没就绪，失败不阻断后续步骤
 run /usr/sbin/adblock-update || echo "  [warn] 广告规则更新失败，保留旧规则"
 
-say "10. 定时任务"
+say "14. 定时任务"
 if [ "$DRY" -eq 0 ]; then
 	grep -q 'mihomo-backup'   /etc/crontabs/root 2>/dev/null || echo "0 4 * * 1 /usr/sbin/mihomo-backup KEEP=7 >/dev/null 2>&1" >> /etc/crontabs/root
 	grep -q 'adblock-update'  /etc/crontabs/root 2>/dev/null || echo "30 4 * * * /usr/sbin/adblock-update >/dev/null 2>&1" >> /etc/crontabs/root

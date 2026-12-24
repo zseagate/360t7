@@ -2,8 +2,10 @@
 # mihomo-switch — 代理总开关（连 DNS 链路一起切，避免关掉代理后全屋断网）
 #
 # 关掉时：停 mihomo 服务 + 把 dnsmasq 的 DNS 还回运营商/上游
-# 打开时：恢复 dnsmasq → mihomo(1053) + 启动 mihomo
+# 打开时：先启动 mihomo，等其 DNS(1053) 就绪，再把 dnsmasq 指过去；未就绪则保持直连 DNS
 # 选择会写 /etc/mihomo/disabled 标记，开机时 /etc/init.d/mihomo 会据此处理
+#
+# DNS 链切换统一走 /usr/lib/mihomo/dns-chain.sh（与 init 共用，避免重复实现）。
 #
 # 互斥（两台 360T7）：不允许两台同时开代理（TUN/DNS 会冲突）。
 # 开本端前先探测对端 9090（mihomo controller），对端在监听则拒绝并提示。
@@ -12,22 +14,8 @@
 # 用法：mihomo-switch on|off|status|toggle
 set -u
 MARK=/etc/mihomo/disabled
-UP=127.0.0.1#1053
 
-dns_on() {
-	uci set dhcp.@dnsmasq[0].noresolv='1'
-	uci -q del_list dhcp.@dnsmasq[0].server="$UP" 2>/dev/null
-	uci add_list dhcp.@dnsmasq[0].server="$UP"
-	uci commit dhcp
-	/etc/init.d/dnsmasq restart >/dev/null 2>&1
-}
-
-dns_off() {
-	uci -q del_list dhcp.@dnsmasq[0].server="$UP" 2>/dev/null
-	uci set dhcp.@dnsmasq[0].noresolv='0'
-	uci commit dhcp
-	/etc/init.d/dnsmasq restart >/dev/null 2>&1
-}
+[ -f /usr/lib/mihomo/dns-chain.sh ] && . /usr/lib/mihomo/dns-chain.sh
 
 is_running() { /etc/init.d/mihomo status 2>&1 | grep -q "^running"; }
 
@@ -58,16 +46,23 @@ case "${1:-status}" in
 on)
 	peer_block
 	rm -f "$MARK"
-	dns_on
 	/etc/init.d/mihomo start >/dev/null 2>&1
-	sleep 2
+	# 只有 1053 真正监听后才切 DNS；否则保持直连 DNS，避免整网断
+	if dns_wait_ready 20; then
+		dns_chain_on
+	else
+		dns_chain_off
+		logger -t mihomo-switch "mihomo 未就绪，保持直连 DNS"
+		echo "❌ mihomo 启动后 DNS(1053) 未就绪，已保持直连 DNS；请查 mihomo 日志"
+		exit 1
+	fi
 	logger -t mihomo-switch "代理已开启"
 	echo "代理已开启"
 	;;
 off)
 	: > "$MARK"
 	/etc/init.d/mihomo stop >/dev/null 2>&1
-	dns_off
+	dns_chain_off
 	logger -t mihomo-switch "代理已关闭（DNS 已切回直连）"
 	echo "代理已关闭"
 	;;

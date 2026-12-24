@@ -8,37 +8,8 @@ PROG=/usr/bin/mihomo
 DIR=/etc/mihomo
 CONF=$DIR/config.yaml
 
-# 等待 mihomo 的 DNS(1053) 真正开始监听后再把 dnsmasq 指过去；
-# 若迟迟不监听则回退系统 DNS。这样即使内核损坏/启动失败，
-# 也不会出现"mihomo 没起来、dnsmasq 却指向 127.0.0.1#1053"导致整网断 DNS。
-align_dns_after_ready() {
-	i=0
-	while [ "$i" -lt 40 ]; do
-		if netstat -lnu 2>/dev/null | grep -q ':1053' || \
-		   netstat -lnt 2>/dev/null | grep -q ':1053'; then
-			break
-		fi
-		sleep 1
-		i=$((i + 1))
-	done
-
-	if netstat -lnu 2>/dev/null | grep -q ':1053' || \
-	   netstat -lnt 2>/dev/null | grep -q ':1053'; then
-		[ "$(uci -q get dhcp.@dnsmasq[0].noresolv)" = "1" ] && return 0
-		uci set dhcp.@dnsmasq[0].noresolv='1'
-		uci -q del_list dhcp.@dnsmasq[0].server='127.0.0.1#1053' 2>/dev/null
-		uci add_list dhcp.@dnsmasq[0].server='127.0.0.1#1053'
-		uci commit dhcp
-		/etc/init.d/dnsmasq restart >/dev/null 2>&1
-		logger -t mihomo "DNS 链已对齐（noresolv=1, server=127.0.0.1#1053）"
-	else
-		logger -t mihomo "mihomo DNS(1053) 未就绪，回退系统 DNS，避免断网"
-		uci set dhcp.@dnsmasq[0].noresolv='0'
-		uci -q del_list dhcp.@dnsmasq[0].server='127.0.0.1#1053' 2>/dev/null
-		uci commit dhcp
-		/etc/init.d/dnsmasq restart >/dev/null 2>&1
-	fi
-}
+# DNS 链切换逻辑集中在 /usr/lib/mihomo/dns-chain.sh（与 mihomo-switch 共用）
+[ -f /usr/lib/mihomo/dns-chain.sh ] && . /usr/lib/mihomo/dns-chain.sh
 
 start_service() {
 	# 总开关关闭时不启动（见 mihomo-switch）
@@ -64,8 +35,12 @@ start_service() {
 	procd_set_param stderr 1
 	procd_close_instance
 
-	# 启动后在后台确认 DNS 就绪再切换 dnsmasq
-	( align_dns_after_ready ) &
+	# 启动后在后台确认 DNS 就绪再切换 dnsmasq（未就绪则回退系统 DNS）
+	if command -v dns_chain_align >/dev/null 2>&1; then
+		( dns_chain_align 40 ) &
+	else
+		logger -t mihomo "dns-chain.sh 缺失，跳过 DNS 对齐（保持系统 DNS）"
+	fi
 }
 
 reload_service() {

@@ -27,6 +27,8 @@ have() { inst | grep -qx "$1"; }
 for s in passwall passwall_server appfilter ddns ddnsto miniupnpd smartdns ttyd haproxy mwan3 zerotier; do
 	[ -x "/etc/init.d/$s" ] && { /etc/init.d/$s stop >/dev/null 2>&1; /etc/init.d/$s disable >/dev/null 2>&1; }
 done
+# 个别进程由 init 之外拉起，兜底结束（幂等）
+killall ttyd mwan3track mwan3rtmon 2>/dev/null || true
 
 # 2) 汇总待卸包：显式名单 + 动态匹配（luci-app-*/luci-i18n-*/ddns-scripts-*）
 LIST="mwan3 haproxy appfilter kmod-oaf ddns-scripts ddnsto miniupnpd miniupnpd-iptables \
