@@ -50,7 +50,6 @@ bind-address: '*'
 mode: rule
 log-level: warning
 ipv6: true
-geodata-mode: true
 unified-delay: true
 tcp-concurrent: true
 find-process-mode: 'off'
@@ -99,7 +98,6 @@ fi
 cat <<'STATIC3'
 dns:
   enable: true
-  cache-size: 10000
   listen: 0.0.0.0:1053
   ipv6: true
   enhanced-mode: fake-ip
@@ -113,6 +111,16 @@ dns:
     # （fake-ip 下客户端只拿到 198.18.x.x，按真实 IP 的国内旁路形同虚设，
     #   全部流量灌进 TUN，实测国内只有 111Mbps）。2026-12-22 补。
     - 'geosite:cn'
+    # 微信/视频号/腾讯 CDN：显式返回真实 IP，配合国内旁路直连（避免偶发 IP 不在表内时进 TUN/代理）
+    - '+.qq.com'
+    - '+.qpic.cn'
+    - '+.gtimg.com'
+    - '+.tdnsv5.com'
+    - '+.dnsv1.com'
+    - '+.qcloudcdn.com'
+    - '+.myqcloud.com'
+    - '+.tencentcs.com'
+    - '+.tencent-cloud.net'
   default-nameserver:
     - 223.5.5.5
     - 119.29.29.29
@@ -136,7 +144,7 @@ if [ "$n" -gt 0 ]; then
 		echo "    health-check:"
 		echo "      enable: true"
 		echo "      url: https://www.gstatic.com/generate_204"
-		echo "      interval: 180"
+		echo "      interval: 300"
 	done < "$subs_tmp"
 else
 	echo "  {}"
@@ -185,7 +193,7 @@ fi
 echo "  - name: Auto"
 echo "    type: url-test"
 echo "    url: https://www.gstatic.com/generate_204"
-echo "    interval: 180"
+echo "    interval: 300"
 echo "    tolerance: 80"
 echo "    proxies:"
 echo "      - DIRECT"
@@ -201,7 +209,7 @@ if [ -s "$REG_LIST" ]; then
 		echo "  - name: $label"
 		echo "    type: url-test"
 		echo "    url: https://www.gstatic.com/generate_204"
-		echo "    interval: 180"
+		echo "    interval: 300"
 		echo "    tolerance: 80"
 		echo "    proxies:"
 		echo "      - DIRECT"
@@ -250,6 +258,9 @@ else
 	echo "rules:"
 fi
 
+GEOSITE_FILE=/etc/mihomo/GeoSite.dat
+[ -f "$GEOSITE_FILE" ] || GEOSITE_FILE=/etc/mihomo/geosite.dat
+[ -f "$GEOSITE_FILE" ] && echo "  - GEOSITE,cn,DIRECT"
 cat <<'RULES'
   - IP-CIDR,192.168.0.0/16,DIRECT,no-resolve
   - IP-CIDR,10.0.0.0/8,DIRECT,no-resolve
@@ -258,6 +269,16 @@ cat <<'RULES'
   - IP-CIDR,100.64.0.0/10,DIRECT,no-resolve
   - IP-CIDR6,fc00::/7,DIRECT,no-resolve
   - IP-CIDR6,fe80::/10,DIRECT,no-resolve
+  # 微信/视频号/腾讯 CDN 强制直连（兜底：即使 IP 未被 GEOIP,CN 命中也不走代理）
+  - DOMAIN-SUFFIX,qq.com,DIRECT
+  - DOMAIN-SUFFIX,qpic.cn,DIRECT
+  - DOMAIN-SUFFIX,gtimg.com,DIRECT
+  - DOMAIN-SUFFIX,tdnsv5.com,DIRECT
+  - DOMAIN-SUFFIX,dnsv1.com,DIRECT
+  - DOMAIN-SUFFIX,qcloudcdn.com,DIRECT
+  - DOMAIN-SUFFIX,myqcloud.com,DIRECT
+  - DOMAIN-SUFFIX,tencentcs.com,DIRECT
+  - DOMAIN-SUFFIX,tencent-cloud.net,DIRECT
   - GEOIP,CN,DIRECT
   - MATCH,Proxy
 RULES
