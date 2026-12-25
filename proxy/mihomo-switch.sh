@@ -58,9 +58,11 @@ case "${1:-status}" in
 on)
 	peer_block
 	rm -f "$MARK"
-	dns_on
+	# 先启动 mihomo（确保 1053 在监听），再对齐 DNS——避免 dnsmasq 指向 1053
+	# 但 mihomo 还没起来的窗口期，查询回退运营商 DNS 拿到污染 IP
 	/etc/init.d/mihomo start >/dev/null 2>&1
 	sleep 2
+	dns_on
 	logger -t mihomo-switch "代理已开启"
 	echo "代理已开启"
 	;;
@@ -68,7 +70,11 @@ off)
 	: > "$MARK"
 	/etc/init.d/mihomo stop >/dev/null 2>&1
 	dns_off
-	logger -t mihomo-switch "代理已关闭（DNS 已切回直连）"
+	# 清 dnsmasq 缓存：关代理后走运营商 DNS，可能缓存了 fake-ip 答案
+	# 或拿到运营商污染的 IP（如 Google→127.0.0.1）。重启 dnsmasq 在 dns_off 里已做，
+	# 但额外清 /tmp/dnsmasq.d 目录确保不服务旧答案。
+	rm -f /tmp/dnsmasq.d/* 2>/dev/null
+	logger -t mihomo-switch "代理已关闭（DNS 已切回直连，缓存已清）"
 	echo "代理已关闭"
 	;;
 toggle)

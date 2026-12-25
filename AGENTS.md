@@ -1070,3 +1070,23 @@ ssh root@192.168.9.1 'cat /etc/openwrt_release | grep DISTRIB_RELEASE'  # 25.12.
 ```
 
 > 注：`.gitignore` 原本排除 `mihomo-v*-arm64.gz`，2026-12-22 起改为入库，保证"仓库版本 = 设备版本"。
+
+---
+
+## 2026-12-25 代理开关时序修复：mihomo-switch on 先启 mihomo 再对齐 DNS
+
+**事故**：用户在管理页关闭代理（`mihomo-switch off`）后，重新开启（`mihomo-switch on`），Mac 侧 Google DNS 返回 `127.0.0.1`（运营商 DNS 污染），curl Google 000。
+
+**根因两个叠加**：
+1. **`on` 时序错误**：`dns_on`（重启 dnsmasq 指向 1053）在 `/etc/init.d/mihomo start` **之前**执行——dnsmasq 指向 1053 但 mihomo 还没监听，查询回退运营商 DNS，Google 被解析成 `127.0.0.1`，Mac systemd-resolved 缓存了污染答案。
+2. **`off` 后未清 dnsmasq 缓存**：关代理后 dnsmasq 走运营商 DNS，可能缓存 fake-ip 答案或运营商污染 IP。
+
+**修复（`mihomo-switch.sh`）**：
+- `on`：**先 `/etc/init.d/mihomo start` + sleep 2，再 `dns_on`**——确保 1053 在监听后才重启 dnsmasq，无窗口期。
+- `off`：`dns_off` 后额外 `rm -f /tmp/dnsmasq.d/*`——清 dnsmasq 缓存，不服务旧答案。
+
+**Mac 侧缓存**：路由器侧清不了客户端 systemd-resolved 缓存。开代理后若 Mac 仍有污染答案，手动 `resolvectl flush-caches`。
+
+**教训**：
+- 代理开关的 DNS 对齐必须在 mihomo 进程确认运行**之后**，不能反过来；
+- 关代理后运营商 DNS 会污染境外域名（Google→127.0.0.1），这是预期行为——开代理后 fake-ip 接管，但客户端缓存需手动清。
