@@ -773,7 +773,11 @@ speed=1*)
 	case "$BYTES" in ''|*[!0-9]*) BYTES=3000000 ;; esac
 	[ "$BYTES" -gt 20000000 ] 2>/dev/null && BYTES=20000000
 	LOCK=/tmp/mihomo-speed.lock
-	mkdir "$LOCK" 2>/dev/null || { echo '{"ok":false,"msg":"已有测速任务在运行"}'; exit 0; }
+	if ! mkdir "$LOCK" 2>/dev/null; then
+		# 上次被 uhttpd 超时/异常杀掉时 trap 未执行，清理超过 2 分钟的残留锁
+		find "$LOCK" -maxdepth 0 -mmin +2 -exec rmdir {} \; 2>/dev/null
+		mkdir "$LOCK" 2>/dev/null || { echo '{"ok":false,"msg":"已有测速任务在运行"}'; exit 0; }
+	fi
 	trap 'rmdir "$LOCK" 2>/dev/null' EXIT
 
 	raw=$(curl -sS -m 8 -H "Authorization: Bearer $(secret)" "$API/proxies/Proxy" 2>/dev/null)
