@@ -145,6 +145,9 @@ do_restore() {
 
 	echo "== 生成配置并启动 =="
 	[ -x /etc/mihomo/gen-config.sh ] && /etc/mihomo/gen-config.sh
+	# 统一强制 TUN MTU=1400：旧备份里的 gen-config 可能还是 1500，
+	# PPPoE(1492) 下会导致代理大流量归零（见 docs/perf/2026-12-25-proxy-perf.md）
+	[ -f /etc/mihomo/config.yaml ] && sed -i 's/^  mtu: .*/  mtu: 1400/' /etc/mihomo/config.yaml
 	/etc/init.d/mihomo enable 2>/dev/null
 	/etc/init.d/mihomo start
 	sleep 5

@@ -81,7 +81,7 @@ tun:
   dns-hijack:
     - 'any:53'
   strict-route: false
-  mtu: 1500
+  mtu: 1400
   # 国内 IP 旁路：不把中国流量送进 TUN，直接走 WAN（全速），
   # 只让境外流量进 TUN 走代理。列表见 /etc/mihomo/china_ip_list.txt。
   # 效果：代理开时国内下载从 ~136Mbps 提升到线路满速（实测 476Mbps）。

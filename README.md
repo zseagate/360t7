@@ -677,6 +677,12 @@ sh proxy/install.sh --self-test             # 自测 + 部署
 4. **卧室已卸载代理**（2026-11-24），代理只在客厅（192.168.9.1）运行；2026-12-09 起卧室 AP 停用、只剩单台，`mihomo-switch` 的双机互斥探测默认关闭（`/etc/mihomo/peer-check` 标记开启），`on` 不再等 3 秒超时；
 5. **只清 LuCI 应用**（`luci-app-*`），绝不卸载 `luci-base`/`luci-compat`/`luci-mod-admin-full`/`luci-theme-*` 核心包——卸载后 LuCI 404 无法恢复。
 
+> 📊 **2026-12-25 代理平台性能实测**（详见 [docs/perf/2026-12-25-proxy-perf.md](docs/perf/2026-12-25-proxy-perf.md)）：
+> `tun.mtu` 1500 → **1400**（PPPoE 下 MTU 1500 会让代理大流量归零、小请求正常，已写入 `gen-config.sh`；
+> 新装、重新生成配置、`mihomo-backup restore` 恢复旧备份后都会强制为 1400）；
+> 国内直连 412–476 Mbps（Wi‑Fi 天花板），代理单流 0.1–8.1 / 多流峰值 76.5 Mbps（CPU ~75 Mbps 封顶），
+> 节点超时 50% 属订阅侧质量；IPv6 境外不通；`stack`/DNS/`GOMEMLIMIT` 调参无收益已回滚；复现见 `scripts/perf/`。
+
 ---
 
 ## 10. 仓库结构
@@ -691,7 +697,12 @@ sh proxy/install.sh --self-test             # 自测 + 部署
 ├── patches/                         ← mesh 存档相关（仅双机组网时需要）
 │   ├── fix-mesh-frequency.sh        ← 根治 mesh "frequency=5745.0" bug（2.4G 同样需要）
 │   └── apply-mesh-config.example.sh ← 两台的 uci 配置成稿（已脱敏）
+├── docs/
+│   └── perf/2026-12-25-proxy-perf.md ← 代理平台性能测试报告（2026-12-25）
 ├── scripts/                         ← mesh 存档相关脚本
+│   ├── perf/                        ← 代理性能测试（2026-12-25）
+│   │   ├── perf-monitor.sh          ← 路由器侧 CPU/内存/conntrack/Wi‑Fi 采样（只写 /tmp）
+│   │   └── perf-run.sh              ← 客户端侧 baseline/proxy/tune/stability 复现
 │   ├── verify-mesh.sh               ← 一键验收脚本
 │   ├── roam-steer.sh                ← 弱信号客户端 11v「建议式」引导（带候选 AP，不断线）
 │   ├── roam-steer.init              ← 上面脚本的 procd 服务
