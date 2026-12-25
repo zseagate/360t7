@@ -145,13 +145,18 @@ else
 fi
 
 say "8. IPv6 NAT（fw3 不自动生成 masq_i6，手动写 /etc/firewall.user）"
+# 源前缀必须取自本机 ULA：恢复出厂/重刷后 ula_prefix 会变（曾出现写死 fd67:…/48、
+# 实际是 fd42:…/48 的情况，导致 ULA 侧 IPv6 出网不通）。发现前缀不符要重写而不是跳过。
+ULA_PREFIX=$(uci -q get network.globals.ula_prefix)
+[ -n "$ULA_PREFIX" ] || ULA_PREFIX=fd00::/48
 if [ "$DRY" -eq 0 ]; then
-	run sh -c 'grep -q "ip6tables -t nat -A POSTROUTING" /etc/firewall.user 2>/dev/null || \
-		printf "%s\n" "# IPv6 NAT（手动固化，fw3 不自动生成 masq_i6）" \
-		"ip6tables -t nat -A POSTROUTING -s fd67:43a5:d2cc::/48 -o pppoe-wan -j MASQUERADE" >> /etc/firewall.user'
+	run sh -c "grep -q -- '-s $ULA_PREFIX -o pppoe-wan -j MASQUERADE' /etc/firewall.user 2>/dev/null || { \
+		sed -i '/^# IPv6 NAT/d;/ip6tables -t nat -A POSTROUTING/d' /etc/firewall.user 2>/dev/null; \
+		printf '%s\n' '# IPv6 NAT（手动固化，fw3 不自动生成 masq_i6）' \
+		'ip6tables -t nat -A POSTROUTING -s $ULA_PREFIX -o pppoe-wan -j MASQUERADE' >> /etc/firewall.user; }"
 	run /etc/init.d/firewall reload
 else
-	echo "  [dry] 追加 IPv6 NAT 到 /etc/firewall.user（幂等）"
+	echo "  [dry] 追加 IPv6 NAT 到 /etc/firewall.user（前缀取 network.globals.ula_prefix，幂等）"
 fi
 
 say "9. BBR 拥塞控制"

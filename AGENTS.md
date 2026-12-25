@@ -1029,11 +1029,16 @@ ip route get 1.1.1.1                     # via 198.18.0.2 dev mihomo0 table 2022
 ```
 360T7 radio1 (5G ch149/HE80)
 ├── AP: greenzx_5G（iPhone/Mac/BBtsukueo）
-└── WDS: wds_radio0 → RT-AC54U 5G（BSSID E0:EF:02:72:62:16，SSID HP5820，密码 33773316，psk2）
+└── WDS: wds_radio0 → RT-AC54U 5G（SSID HP5820_5G，密码 33773316，psk2）
 
 360T7 radio0 (2.4G ch6/HT20)
 └── AP: greenzx_2.4G（ESP32）— 纯 AP，无 WDS
 ```
+
+> ⚠️ **BSSID 别搞反（2026-12-25 实测）**：`e0:ef:02:72:62:16` 是 **360T7 自己的 5G `wlan1` BSSID**
+> （2.4G `wlan0` 是 `e0:ef:02:72:62:15`），不是 RT-AC54U。RT-AC54U（Padavan WDS）广播的
+> `HP5820_5G` BSSID 是 `00:00:00:00:00:90`（MAC 被清零），它作为 STA 连 360T7 时源 MAC 是
+> `02:00:00:01:00:90`（即那个 ARP 代理 MAC）。
 
 **实测**：WDS 信号 -54dBm、780/866Mbps、ping RT-AC54U 0.98ms、ping 打印机 31ms、0% 丢包——稳定。
 
@@ -1073,20 +1078,41 @@ ssh root@192.168.9.1 'cat /etc/openwrt_release | grep DISTRIB_RELEASE'  # 25.12.
 
 ---
 
-## 2026-12-25 代理开关时序修复：mihomo-switch on 先启 mihomo 再对齐 DNS
+## 2026-12-25 全网体检：出口节点 + overlay 清理 + IPv6 NAT 前缀
 
-**事故**：用户在管理页关闭代理（`mihomo-switch off`）后，重新开启（`mihomo-switch on`），Mac 侧 Google DNS 返回 `127.0.0.1`（运营商 DNS 污染），curl Google 000。
+**背景**：固件已升到 **25.12.7**（内核 6.18.69 不变）；管理端已从 Mac mini 换成 **ThinkPad P50**
+（`wlp4s0` = Intel 8260 2x2 ac，`iwlwifi`，`192.168.9.101`，DHCP）。skill `360t7-network` 里的
+`wlx90de80dc3931` / BCM4331 是旧记录。
 
-**根因两个叠加**：
-1. **`on` 时序错误**：`dns_on`（重启 dnsmasq 指向 1053）在 `/etc/init.d/mihomo start` **之前**执行——dnsmasq 指向 1053 但 mihomo 还没监听，查询回退运营商 DNS，Google 被解析成 `127.0.0.1`，Mac systemd-resolved 缓存了污染答案。
-2. **`off` 后未清 dnsmasq 缓存**：关代理后 dnsmasq 走运营商 DNS，可能缓存 fake-ip 答案或运营商污染 IP。
+### 体检结论（6 项全过，只有代理出口有问题）
 
-**修复（`mihomo-switch.sh`）**：
-- `on`：**先 `/etc/init.d/mihomo start` + sleep 2，再 `dns_on`**——确保 1053 在监听后才重启 dnsmasq，无窗口期。
-- `off`：`dns_off` 后额外 `rm -f /tmp/dnsmasq.d/*`——清 dnsmasq 缓存，不服务旧答案。
+- WAN `110.177.144.95`、IPv6 双前缀（`240e:324:603:71b0::/64` + `240e:325:75d:b000::/56`）、BBR、fullcone ✅
+- DNS 链 `noresolv=1` + `127.0.0.1#1053`、`ip rule 9002`、china_ip_list 8766 行、fake-ip + `geosite:cn` ✅
+- 旁路：国内 → pppoe-wan，境外 → `mihomo0 table 2022` ✅；广告域 `000` ✅
+- 5G：ch149/HE80/29dBm；本机 -62dBm、`702 Mbit/s VHT-MCS8 2SS`、重传 3%；iPhone 1200.9 Mbit ✅
+- 2.4G：ch6/HT20/27dBm，**当前无客户端**（打印机走 RT-AC54U 5G 桥），邻频 -96dBm 以下很干净 ✅
+- 国内吞吐：路由器本机单流 **26–59 MB/s（≈210–470 Mbps）**，符合 `docs/perf/` 的 Wi-Fi 天花板结论
 
-**Mac 侧缓存**：路由器侧清不了客户端 systemd-resolved 缓存。开代理后若 Mac 仍有污染答案，手动 `resolvectl flush-caches`。
+### 修的三个问题
 
-**教训**：
-- 代理开关的 DNS 对齐必须在 mihomo 进程确认运行**之后**，不能反过来；
-- 关代理后运营商 DNS 会污染境外域名（Google→127.0.0.1），这是预期行为——开代理后 fake-ip 接管，但客户端缓存需手动清。
+1. **代理出口钉在「台湾」（425ms）** → Google 3.5s、5 次里 2 次超时。各节点实测延迟：
+   新加坡 **85ms**、sub-Match 161、日本 167、台湾 425、sub-freesocks1 457、美国 685、香港/vyy 超时。
+   已 `PUT /proxies/Proxy {"name":"新加坡"}`，出口 `34.126.84.177`（GCP SG）；
+   Google 变 **0.69–1.23s、0 超时**。代理吞吐仍只有 1–2.5 MB/s ≈ 8–20 Mbps（免费机场上限，见 `docs/perf/`）。
+   > 免费机场节点日间波动极大：**境外慢先看当前出口节点，别怀疑无线/线路**。
+2. **`/etc/mihomo/GeoIP.dat`（16MB）是废弃残留**（v1.19 用 `geoip.metadb`；该文件是 09:44 一次
+   restore 带回来的）。已删除，overlay 从 **85%（剩 7MB）降到 79%（剩 10MB）**，可用内存 27→38MB。
+   ⚠️ 别再往 `/tmp` 里挪——**`/tmp` 是 tmpfs（内存盘）**，16MB 直接吃掉 RAM。
+3. **IPv6 NAT 前缀写死且已过期**：`/etc/firewall.user` 写的是 `fd67:43a5:d2cc::/48`，实际 ULA 是
+   `fd42:89cf:7ac5::/48` → ULA 侧 IPv6 出网不通（`240e` 全球地址正常所以平时无感）。已改正；
+   `proxy/install.sh` 第 8 步改为**从 `uci get network.globals.ula_prefix` 取前缀**并在不符时重写。
+   ⚠️ `firewall reload` 不会自己纠正旧规则，改完要手动 `ip6tables -t nat -D` 旧行。
+
+### 不是问题（别误判）
+
+- **今天 14:34–14:35 mihomo 被 OOM 杀 3 次**：根因已记在 `docs/perf/2026-12-25-proxy-perf.md`
+  §5——`sysupgrade -b` 的 33MB 备份留在 `/tmp`（tmpfs）把可用内存吃到 10MB，**测试自伤**，
+  清理后 30 分钟 0 OOM。**GOMEMLIMIT 保持 80MiB**（调到 120 无收益，调到 60 也没必要，已回滚）。
+  看到 OOM 先查 `/tmp` 有没有大文件。
+- 本机 17:01–17:02 连续 3 次 `AP-STA-DISCONNECTED` → 立刻 `associated`（无 reason 码）= 客户端
+  NetworkManager 侧行为，不是 AP 问题。
