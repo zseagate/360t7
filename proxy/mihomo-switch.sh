@@ -1,9 +1,11 @@
 #!/bin/sh
 # mihomo-switch — 代理总开关（连 DNS 链路一起切，避免关掉代理后全屋断网）
 #
-# 关掉时：停 mihomo 服务 + 把 dnsmasq 的 DNS 还回运营商/上游
-# 打开时：恢复 dnsmasq → mihomo(1053) + 启动 mihomo
+# 关掉时：停 mihomo 服务 + 把 dnsmasq 的 DNS 还回运营商/上游 + 清 dnsmasq 缓存
+# 打开时：先启动 mihomo，等 DNS(1053) 就绪再把 dnsmasq 指过去；未就绪保持直连
 # 选择会写 /etc/mihomo/disabled 标记，开机时 /etc/init.d/mihomo 会据此处理
+#
+# DNS 链切换统一走 /usr/lib/mihomo/dns-chain.sh（与 init 共用，避免重复实现）。
 #
 # 互斥（两台 360T7）：不允许两台同时开代理（TUN/DNS 会冲突）。
 # 开本端前先探测对端 9090（mihomo controller），对端在监听则拒绝并提示。
@@ -12,22 +14,8 @@
 # 用法：mihomo-switch on|off|status|toggle
 set -u
 MARK=/etc/mihomo/disabled
-UP=127.0.0.1#1053
 
-dns_on() {
-	uci set dhcp.@dnsmasq[0].noresolv='1'
-	uci -q del_list dhcp.@dnsmasq[0].server="$UP" 2>/dev/null
-	uci add_list dhcp.@dnsmasq[0].server="$UP"
-	uci commit dhcp
-	/etc/init.d/dnsmasq restart >/dev/null 2>&1
-}
-
-dns_off() {
-	uci -q del_list dhcp.@dnsmasq[0].server="$UP" 2>/dev/null
-	uci set dhcp.@dnsmasq[0].noresolv='0'
-	uci commit dhcp
-	/etc/init.d/dnsmasq restart >/dev/null 2>&1
-}
+[ -f /usr/lib/mihomo/dns-chain.sh ] && . /usr/lib/mihomo/dns-chain.sh
 
 is_running() { /etc/init.d/mihomo status 2>&1 | grep -q "^running"; }
 
@@ -58,21 +46,24 @@ case "${1:-status}" in
 on)
 	peer_block
 	rm -f "$MARK"
-	# 先启动 mihomo（确保 1053 在监听），再对齐 DNS——避免 dnsmasq 指向 1053
-	# 但 mihomo 还没起来的窗口期，查询回退运营商 DNS 拿到污染 IP
+	# 先启动 mihomo，再等 1053 就绪才对齐 DNS——避免窗口期查询回退运营商 DNS 拿到污染 IP
 	/etc/init.d/mihomo start >/dev/null 2>&1
-	sleep 2
-	dns_on
+	if dns_wait_ready 20; then
+		dns_chain_on
+	else
+		dns_chain_off
+		logger -t mihomo-switch "mihomo 未就绪，保持直连 DNS"
+		echo "❌ mihomo 启动后 DNS(1053) 未就绪，已保持直连 DNS；请查 mihomo 日志"
+		exit 1
+	fi
 	logger -t mihomo-switch "代理已开启"
 	echo "代理已开启"
 	;;
 off)
 	: > "$MARK"
 	/etc/init.d/mihomo stop >/dev/null 2>&1
-	dns_off
-	# 清 dnsmasq 缓存：关代理后走运营商 DNS，可能缓存了 fake-ip 答案
-	# 或拿到运营商污染的 IP（如 Google→127.0.0.1）。重启 dnsmasq 在 dns_off 里已做，
-	# 但额外清 /tmp/dnsmasq.d 目录确保不服务旧答案。
+	dns_chain_off
+	# 清 dnsmasq 缓存：关代理后走运营商 DNS，可能缓存了 fake-ip 答案或污染 IP（如 Google→127.0.0.1）
 	rm -f /tmp/dnsmasq.d/* 2>/dev/null
 	logger -t mihomo-switch "代理已关闭（DNS 已切回直连，缓存已清）"
 	echo "代理已关闭"
