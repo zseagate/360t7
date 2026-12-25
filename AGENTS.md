@@ -842,12 +842,16 @@ mihomo-backup clean           # 只做轮转清理
 
 # 升级后
 /usr/sbin/upgrade-check             # 全套自检：内核/config/订阅/旁路表/规则/自启/DNS 链/
-                                    # 防火墙(mihomo0+IPv6 NAT)/管理页/CGI/面板/cron/BBR/残留
+                                    # 防火墙(mihomo0+IPv6 NAT)/管理页/CGI/面板/cron/BBR/残留/
+                                    # 废弃 GeoIP.dat/overlay/**内存**
 /usr/sbin/upgrade-check --check     # 只查不修
 ```
 
 - `upgrade-check` 对可修复项**自动修**：DNS 链未对齐（`mihomo-switch on`）、mihomo0 缺失
-  （补回 zone + reload）；其余 FAIL 提示"跑一遍 install.sh（幂等）"。
+  （补回 zone + reload）、废弃 `GeoIP.dat`（直接删）；其余 FAIL 提示"跑一遍 install.sh（幂等）"。
+- **内存阈值（2026-12-25 固化，第 6 节）**：`MemAvailable` <25MB 报 ⚠️、**<15MB 直接判 FAIL**
+  并打印处置三步（查 `/tmp` 大文件 → 看 RSS 大户 → `/etc/init.d/mihomo restart`）；
+  同时统计 `logread` 里的 OOM kill 次数。常态参考：可用 20-38MB、mihomo RSS 60-85MB（232MB 机器）。
 - 恢复：`mihomo-backup restore <文件>` 恢复 mihomo 全套；`tar xzf /root/preupgrade-*.tgz -C /`
   恢复 uci 配置。
 - 两个脚本由 install.sh 部署到 `/usr/sbin` 并写入 sysupgrade.conf 保留清单。

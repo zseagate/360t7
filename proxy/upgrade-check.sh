@@ -1,7 +1,8 @@
 #!/bin/sh
 # upgrade-check — sysupgrade 升级后自检（mihomo 全套 + DNS/防火墙/面板/cron/残留）
 #
-# 检查项输出 ✅/❌/⚠️，可自动修复的（DNS 链对齐、mihomo0 补回 zone、代理开关）默认自动修；
+# 检查项输出 ✅/❌/⚠️，可自动修复的（DNS 链对齐、mihomo0 补回 zone、代理开关、废弃 GeoIP.dat）
+# 默认自动修；内存/overlay 只报告不给方案外操作（可用内存 <15MB 判 FAIL）。
 # --check 只查不修。全部通过退出码 0，有 FAIL 退出码 1。
 #
 # 用法：sh upgrade-check          # 检查 + 自动修复
@@ -118,10 +119,33 @@ else
 	ok "无废弃 GeoIP.dat"
 fi
 
-echo "== 6. 空间 =="
+echo "== 6. 空间与内存 =="
 av=$(df -m /overlay 2>/dev/null | awk 'NR==2{print $4}')
-echo "  overlay 可用: ${av}MB"
-[ "${av:-0}" -ge 5 ] 2>/dev/null || warn "overlay 紧张（<5MB）"
+if [ "${av:-0}" -ge 5 ] 2>/dev/null; then
+	ok "overlay 可用 ${av}MB"
+else
+	warn "overlay 紧张（可用 ${av:-0}MB < 5MB）"
+fi
+
+# 内存：可用 <15MB 视为必须动手（232MB 设备上 mihomo 常驻 ~70MB，
+# 可用内存见底时最先被 OOM 杀的就是它，见 docs/perf/2026-12-25-proxy-perf.md §5）
+mem_avail=$(( $(awk '/^MemAvailable:/{print $2}' /proc/meminfo) / 1024 ))
+if [ "${mem_avail:-0}" -lt 15 ]; then
+	bad "内存可用仅 ${mem_avail}MB（<15MB，随时可能 OOM 杀 mihomo）"
+	echo "     ① 先查 /tmp（tmpfs=内存盘）：du -sm /tmp/* | sort -rn | head -3"
+	echo "     ② 看 RSS 大户：$(for p in /proc/[0-9]*/status; do awk '/^Name:/{n=$2} /^VmRSS:/{printf "%d %s\n", $2, n}' "$p" 2>/dev/null; done | sort -rn | head -3 | awk '{printf "%s(%dMB) ", $2, $1/1024}')"
+	echo "     ③ 重启代理释放 Go 堆：/etc/init.d/mihomo restart（断代理约 20s）"
+elif [ "${mem_avail:-0}" -lt 25 ]; then
+	warn "内存可用 ${mem_avail}MB（15-25MB 偏低，盯住 /tmp 与 mihomo RSS，跌破 15MB 要动手）"
+else
+	ok "内存可用 ${mem_avail}MB"
+fi
+oom_n=$(logread 2>/dev/null | grep -c "Out of memory: Killed process")
+if [ "${oom_n:-0}" -gt 0 ]; then
+	warn "syslog 里有 ${oom_n} 次 OOM kill（logread | grep 'Out of memory' 看是谁；多半是 /tmp 大文件）"
+else
+	ok "本次 syslog 无 OOM kill"
+fi
 
 echo
 echo "结果: PASS=$PASS FAIL=$FAIL WARN=$WARN"
@@ -129,6 +153,6 @@ if [ "$FAIL" -eq 0 ]; then
 	echo "✅ 自检通过（WARN 项按提示处理即可）"
 	exit 0
 else
-	echo "❌ 有 FAIL 项——大多跑一遍 install.sh（幂等）即可补齐"
+	echo "❌ 有 FAIL 项——配置缺失类跑一遍 install.sh（幂等）即可补齐；内存/空间类按上方提示人工处理"
 	exit 1
 fi
