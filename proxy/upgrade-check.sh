@@ -38,6 +38,7 @@ else
 	warn "广告规则缺失（跑 /usr/sbin/adblock-update）"
 fi
 [ -x /etc/init.d/mihomo ] && ok "init 脚本存在" || bad "init 脚本缺失（重跑 install.sh）"
+[ -f /usr/lib/mihomo/dns-chain.sh ] && ok "DNS 链库存在" || bad "dns-chain.sh 缺失（重跑 install.sh）"
 if /etc/init.d/mihomo enabled 2>/dev/null; then ok "开机自启"; else bad "未 enable（install.sh 第 11 步会处理）"; fi
 
 echo "== 2. 运行状态与 DNS 链 =="

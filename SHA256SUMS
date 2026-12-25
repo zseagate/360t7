@@ -1,6 +1,5 @@
-# 2026-12-22 与设备实际运行版本对齐（固件 25.12.6 r8458 / mihomo v1.19.35）
-ab9e0bc544159e137f28287cc1be3674c2b39dd3a66bbccb7c662b62fbba5907  firmware/bleachwrt-mini-20261221-mediatek-filogic-qihoo_360t7-squashfs-sysupgrade.bin
-d04a660a34b021c2c105fb88d15e5f5026a0a86936e6e15f0356a4927019e302  firmware/bleachwrt-mini-20261210-mediatek-filogic-qihoo_360t7-squashfs-sysupgrade.bin
+# 2026-12-25 与设备对齐（固件 25.12.7 r8471 / mihomo v1.19.35）
+5b33f7500ece5995343e330277aa7ab6371a8dceee981571bde3d9b4a23b1244  firmware/bleachwrt-mini-20261224-mediatek-filogic-qihoo_360t7-squashfs-sysupgrade.bin
 92512b27b3bdf2afb17bdfbd20a013d68ab978c2affb4e70f5f849cebbb7c803  proxy/bin/mihomo-linux-arm64-v1.19.35.gz
 # 下面是 mihomo 解压后（= 设备 /usr/bin/mihomo）的校验值
 482a2c247334e892356598d956d492067d100cc7cc874145b0e0c96e4529db13  mihomo-linux-arm64-v1.19.35 (解压后)

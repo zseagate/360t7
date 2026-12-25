@@ -1,0 +1,26 @@
+#!/bin/sh /etc/rc.common
+# bleachwrt-postupgrade —— 升级后首启自动清理固件自带服务包
+#
+# 原理：记录上次已处理过的固件版本号（/etc/bleachwrt/fwrev）。
+#   每次开机比对 /etc/openwrt_release 的 DISTRIB_REVISION：
+#   - 与记录一致（普通重启）→ 什么都不做，秒退；
+#   - 不一致（刚 sysupgrade 完）→ 调用 purge-bundled 卸载 PassWall/OAF/DDNS/DDNSTO 等，
+#     并更新记录。
+# 这样固件每次升级又把插件装回来时，都能自动清掉，无需手动跑 install.sh。
+#
+# 依赖：/usr/sbin/purge-bundled（由 install.sh 部署，并已写入 /etc/sysupgrade.conf 保留）。
+START=99
+STOP=01
+
+start() {
+	. /etc/openwrt_release 2>/dev/null || true
+	rev="${DISTRIB_REVISION:-unknown}"
+	mk=/etc/bleachwrt/fwrev
+	[ -f "$mk" ] && [ "$(cat "$mk" 2>/dev/null)" = "$rev" ] && return 0
+
+	logger -t bleachwrt "固件版本变化($rev)，自动执行 purge-bundled"
+	[ -x /usr/sbin/purge-bundled ] && /usr/sbin/purge-bundled
+
+	mkdir -p /etc/bleachwrt
+	echo "$rev" > "$mk"
+}

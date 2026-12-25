@@ -49,7 +49,10 @@ dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（fake-ip + fake-ip-filt
 |---|---|---|
 | `gen-config.sh` | `/etc/mihomo/gen-config.sh` | 由订阅列表生成 `config.yaml`（含分组/规则），生成前用 `mihomo -t` 校验 |
 | `regions.conf` | `/etc/mihomo/regions.conf` | 地区分组定义，格式 `显示名|节点名正则` |
-| `mihomo.init` | `/etc/init.d/mihomo` | procd 自启（respawn） |
+| `mihomo.init` | `/etc/init.d/mihomo` | procd 自启（respawn）；启动后等 DNS 就绪再切 |
+| `dns-chain.sh` | `/usr/lib/mihomo/dns-chain.sh` | DNS 链（`noresolv`/`server=1053`）切换的**唯一实现**，init 与 switch 共用 |
+| `mirror.sh` | `/usr/lib/mihomo/mirror.sh` | GitHub 下载镜像策略（jsDelivr/gh-proxy），`install.sh` 与 `fetch-mihomo.sh` 共用 |
+| `dns-chain-selftest.sh` | （本地执行） | `dns-chain.sh` 单元自测（桩替换 uci/netstat，输出 PASS/FAIL） |
 | `adblock-update.sh` | `/usr/sbin/adblock-update` | 下载 anti-AD → 转纯域名 → 热重载 |
 | `mihomo-backup.sh` | `/usr/sbin/mihomo-backup` | 备份/恢复/轮转（保留 7 份，内容去重） |
 | `www/mihomo/index.html` | `/www/mihomo/index.html` | 中文管理页（订阅增删、停启、出口切换、密钥） |
@@ -58,25 +61,43 @@ dnsmasq ──上游──► mihomo DNS 127.0.0.1:1053（fake-ip + fake-ip-filt
 | `luci/view/mihomo_ui.htm` | `/usr/lib/lua/luci/view/` | LuCI 内嵌 iframe 视图 |
 | `install.sh` | （本地执行） | 一键部署以上全部内容 |
 | `wan-watchdog.sh` | `/usr/bin/wan-watchdog.sh` | WAN 断网自愈（cron 每分钟）+ syslog 快照到 overlay |
-| `apply-ui-patch.sh` | `/usr/sbin/apply-ui-patch.sh` | 修补 metacubexd 面板 JS：`?secret=` 直连 + Core 版本号修复 |
+| `apply-ui-patch.sh` | `/usr/sbin/apply-ui-patch.sh` | （可选/旧版）修补 metacubexd JS；新版登录已由 `connect.html` 处理 |
+
+> DNS 链切换逻辑集中在 `dns-chain.sh`（由 `mihomo.init` 与 `mihomo-switch` 共同 `source`）。
+> 原则：只有 mihomo 的 `127.0.0.1#1053` 真正监听后才把 dnsmasq 指过去，否则回退系统 DNS，避免断网。
 
 ---
 
 ## 4. 安装内核
 
-```sh
-# 在路由器上直接下载（ghfast.top 镜像实测通；本机直连 GitHub 常被 reset，别用本机下）
-ssh root@192.168.9.1 'curl -sL -o /tmp/mihomo.gz \
-  https://ghfast.top/https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/mihomo-linux-arm64-v1.19.34.gz'
+推荐直接用仓库内的 `fetch-mihomo.sh`：**jsDelivr 优先、raw.githubusercontent 兜底**，
+下载后强制校验 sha256 再安装，适合国内网络（raw GitHub 常被 reset / 超时）。
 
-# 验证 gz 完整后替换（⚠️ 必须先停 mihomo，见坑 12）
+```sh
+# 在路由器上跑（需联网）：
+sh fetch-mihomo.sh            # 下载 -> 校验 -> 安装 /usr/bin/mihomo -> 重启服务
+sh fetch-mihomo.sh --check    # 只校验已安装内核是否完整（升级后先跑这个）
+
+# 镜像直达（jsDelivr 走的是同一份 GitHub 文件，国内通常可达）：
+#   https://cdn.jsdelivr.net/gh/zseagate/360t7@master/proxy/bin/mihomo-linux-arm64-v1.19.35.gz
+```
+
+手动方式（镜像不通时的备用；⚠️ 必须先停 mihomo，见坑 12）：
+
+```sh
+ssh root@192.168.9.1 'curl -sL -o /tmp/mihomo.gz \
+  https://ghfast.top/https://github.com/MetaCubeX/mihomo/releases/download/v1.19.35/mihomo-linux-arm64-v1.19.35.gz'
+
 ssh root@192.168.9.1 'gzip -t /tmp/mihomo.gz && \
   /etc/init.d/mihomo stop && \
   gunzip -c /tmp/mihomo.gz > /usr/bin/mihomo && chmod 755 /usr/bin/mihomo && \
   /usr/bin/mihomo -v && /etc/init.d/mihomo start'
 ```
 
-当前内核版本：**v1.19.34**（arm64，Mihomo Meta）。
+当前内核版本：**v1.19.35**（arm64，Mihomo Meta）。仓库内镜像的 gz sha256 =
+`92512b27…`，解压后二进制 sha256 = `482a2c24…`（`SHA256SUMS` 里也有）。
+
+> 升级后若 `mihomo -v` 段错误（升级写坏内核），`fetch-mihomo.sh` 会按镜像重新拉取并校验修复。
 
 需要 `kmod-tun`，确认 `/dev/net/tun` 存在：
 
@@ -89,31 +110,32 @@ ls -l /dev/net/tun || opkg install kmod-tun
 ```sh
 # 先把本目录拷到路由器
 scp -r proxy root@192.168.9.1:/tmp/
-ssh root@192.168.9.1 'sh /tmp/proxy/install.sh --dry-run'   # 先看要做什么
-ssh root@192.168.9.1 'sh /tmp/proxy/install.sh'
+ssh root@192.168.9.1 'sh /tmp/proxy/install.sh --self-test --dry-run'  # 自测 + 预览
+ssh root@192.168.9.1 'sh /tmp/proxy/install.sh --self-test'            # 自测 + 部署
 ```
 
 `install.sh` 会做这些事（可重复执行）：
 
 1. 检查内核 / `/dev/net/tun` / overlay 余量；
-2. 安装脚本、页面、LuCI 菜单、看门狗、UI 补丁脚本；
+2. 安装脚本、页面、LuCI 菜单、看门狗、镜像/自测脚本（`apply-ui-patch` 仅旧版手动用）；
 3. 生成 secret（已存在则保留）；
 4. 生成初始配置（此时无订阅，全部直连）；
-5. `dnsmasq` 设 `noresolv=1` + `server=127.0.0.1#1053`（**注意是 `add_list`，见坑 2**）+ 显式下发 DHCP option 6（`dhcp.lan.dhcp_option=6,192.168.9.1`）；
+5. 显式下发 DHCP option 6（客户端 DNS = 路由器 LAN IP，自动从 `network.lan.ipaddr` 推导）；
+   DNS 链（`noresolv=1` + `server=127.0.0.1#1053`）**不在此设置**——由 `mihomo.init` 启动后
+   确认 1053 就绪再切，未就绪回退系统 DNS（见 `dns-chain.sh`，**`add_list` 见坑 2**）；
 6. `mihomo0` 加入 LAN 防火区域（**代理开/关都不可删**，清理服务时 NEVER 动 `firewall.@zone[0].device` 里的 mihomo0）；
 7. 写 `/etc/sysupgrade.conf` 保留清单；
 8. **IPv6 NAT**：fw3 不自动生成 masq_i6，手动写 `/etc/firewall.user` 的 `ip6tables` 规则（见坑 14）；
 9. **BBR 拥塞控制**：`turboacc.config.bbr_cca=1`（turboacc init 读此键，开机自启即启用）+
    `/etc/sysctl.d/99-bbr.conf` 兜底固化（并写入 sysupgrade.conf 保留清单，否则下次升级丢失）。
    注意：本内核不支持运行时改 qdisc（写 `fq` 静默失败），`fq_codel` 下 BBR 照常工作；
-10. **卸载服务菜单里不需要的 LuCI 应用**（PassWall/ddns/mwan3/upnp 等 14 个 + 语言包），
-    保留 `luci-app-firewall`（核心）、`luci-app-turboacc`（BBR 载体）、代理管理；
-    同时清残留（防火墙 include / `/etc/config` 配置 / LuCI lua 与 view）；
-    再卸单路由不需要的基础包（mwan3/haproxy/appfilter/ddns-scripts/ddnsto/miniupnpd/smartdns/ttyd/zerotier）；
+10. **清理固件自带服务**：统一由 `purge-bundled` 处理（PassWall/OAF/DDNS/DDNSTO/UPnP/
+    ZeroTier/SmartDNS/ttyd/mwan3/haproxy 等，含 LuCI/配置/防火墙残留），并部署升级后自动清理
+    （`purge-bundled` + `bleachwrt-postupgrade`）；
 11. 启动服务；
 12. **部署 metacubexd 节点面板**（`:9090/ui/`，已有则跳过）：镜像下载 compressed-dist.tgz →
-    解压到 `/etc/mihomo/ui` → 放 `connect.html` 免登录页 → 注入版本标签 → 打 UI 补丁（`?secret=`
-    直连 + Core 版本号）→ 重启 mihomo。下载失败不阻断安装，可稍后手动补装；
+    解压到 `/etc/mihomo/ui` → 放 `connect.html` 免登录页 → 注入版本标签 → 重启 mihomo
+    （免登录由 `connect.html` 写 localStorage 端点完成）。下载失败不阻断安装，可稍后手动补装；
 13. 首次拉取广告规则；
 14. 加 cron（每周一 4:00 备份 KEEP=7、每天 4:30 更新广告规则、每周一 4:50 更新 CN IP、每分钟 WAN 看门狗）；删固件自带 coremark cron。
 
@@ -190,7 +212,7 @@ GET /cgi-bin/mihomo-sub?speed=1[&node=<节点名>][&bytes=N]
 
 管理页顶部有"打开面板（自动登录）"，也支持单独访问 `:9090/ui/`。`install.sh` 会自动装：
 镜像下载 compressed-dist.tgz（gh-proxy.com / ghproxy.net 兜底，路由器直连 GitHub 不通）→ 解压
-到 `/etc/mihomo/ui` → 放 `connect.html` → 注入版本标签 → 跑 `apply-ui-patch.sh` → 重启 mihomo。
+到 `/etc/mihomo/ui` → 放 `connect.html`（写入 localStorage 端点，实现免登录）→ 注入版本标签 → 重启 mihomo。
 已有面板则整步跳过；下载失败不阻断安装，可手动补装：
 
 ```sh
@@ -198,7 +220,7 @@ cd /tmp && \
 curl -sL -o mcd.tgz https://gh-proxy.com/https://github.com/MetaCubeX/metacubexd/releases/latest/download/compressed-dist.tgz && \
 gzip -t mcd.tgz && mkdir -p /etc/mihomo/ui && tar xzf mcd.tgz -C /etc/mihomo/ui && \
 cp <仓库>/proxy/panel-connect.html /etc/mihomo/ui/connect.html && \
-sh <仓库>/proxy/apply-ui-patch.sh && /etc/init.d/mihomo restart
+/etc/init.d/mihomo restart
 ```
 
 `config.yaml` 里的 `external-ui: ui` 已指向该目录，重启后访问 `http://<路由器IP>:9090/ui/`。
@@ -424,7 +446,10 @@ cron 每分钟检测默认路由，断网自动 `ifup wan` 自愈；每 5 分钟
 
 ---
 
-## 8c. 面板 UI 补丁（apply-ui-patch）
+## 8c. 面板 UI 补丁（apply-ui-patch，可选/旧版）
+
+> 新版流程用 `connect.html` 写入 localStorage 端点实现免登录，**不再需要**本补丁；
+> 仅当使用旧版 metacubexd、且希望 `?secret=` 直连时手动运行。`install.sh` 已不再自动调用。
 
 metacubexd v1.278.1 的 `wRaCi-60.js` 在**没有配置 endpoint** 时有两个 bug：
 
