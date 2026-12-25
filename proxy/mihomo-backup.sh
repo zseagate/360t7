@@ -30,6 +30,7 @@ write_excl() {
 etc/mihomo/cache.db
 etc/mihomo/downloadUI.tmp
 etc/mihomo/providers
+etc/mihomo/GeoIP.dat
 EOF
 	else
 		cat > "$EXCL_TMP" <<'EOF'
@@ -39,6 +40,7 @@ etc/mihomo/GeoSite.dat
 etc/mihomo/cache.db
 etc/mihomo/geoip.metadb
 etc/mihomo/providers
+etc/mihomo/GeoIP.dat
 EOF
 	fi
 }
@@ -139,6 +141,12 @@ do_restore() {
 	[ -f "$UI_KEEP/mihomo-sub" ] && cp -f "$UI_KEEP/mihomo-sub" /www/cgi-bin/mihomo-sub 2>/dev/null
 	for h in "$UI_KEEP"/*.html; do [ -f "$h" ] && cp -f "$h" /www/mihomo/ 2>/dev/null; done
 	rm -rf "$UI_KEEP"
+	# 旧备份（2026-12 之前 / --full）可能带废弃的 GeoIP.dat（16MB，v1.19 只用 geoip.metadb），
+	# 恢复后一律清掉，避免白白吃掉 overlay 且加剧 mihomo 启动时的内存压力。
+	if [ -f /etc/mihomo/GeoIP.dat ]; then
+		rm -f /etc/mihomo/GeoIP.dat
+		echo "  已删除归档里的废弃 GeoIP.dat（16MB）"
+	fi
 	chmod 755 /etc/init.d/mihomo /etc/mihomo/gen-config.sh 2>/dev/null
 	chmod 600 /etc/mihomo/.secret 2>/dev/null
 	chmod 755 /www/cgi-bin/mihomo-sub 2>/dev/null

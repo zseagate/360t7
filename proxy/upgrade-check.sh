@@ -106,6 +106,17 @@ if ps w 2>/dev/null | grep -qE "[m]wan3|[h]aproxy|[t]tyd|[z]erotier|[s]martdns|[
 else
 	ok "无残留服务"
 fi
+# 废弃 GeoIP.dat（旧版 mihomo / 旧备份 restore 带回来，16MB；v1.19 只用 geoip.metadb）
+if [ -f /etc/mihomo/GeoIP.dat ]; then
+	if [ "$FIX" -eq 1 ]; then
+		rm -f /etc/mihomo/GeoIP.dat
+		ok "已清理废弃 GeoIP.dat（16MB，v1.19 只用 geoip.metadb）"
+	else
+		warn "存在废弃 GeoIP.dat（16MB，可删：rm -f /etc/mihomo/GeoIP.dat）"
+	fi
+else
+	ok "无废弃 GeoIP.dat"
+fi
 
 echo "== 6. 空间 =="
 av=$(df -m /overlay 2>/dev/null | awk 'NR==2{print $4}')

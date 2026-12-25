@@ -1103,6 +1103,10 @@ ssh root@192.168.9.1 'cat /etc/openwrt_release | grep DISTRIB_RELEASE'  # 25.12.
 2. **`/etc/mihomo/GeoIP.dat`（16MB）是废弃残留**（v1.19 用 `geoip.metadb`；该文件是 09:44 一次
    restore 带回来的）。已删除，overlay 从 **85%（剩 7MB）降到 79%（剩 10MB）**，可用内存 27→38MB。
    ⚠️ 别再往 `/tmp` 里挪——**`/tmp` 是 tmpfs（内存盘）**，16MB 直接吃掉 RAM。
+   已固化为脚本行为（2026-12-25，均已实测）：`install.sh` 第 1 步、`mihomo-backup restore` 解压后、
+   `upgrade-check`（含 `--check` 只告警）都会 `rm -f /etc/mihomo/GeoIP.dat`；
+   `mihomo-backup` 的默认与 `--full` 两种排除表都加了 `etc/mihomo/GeoIP.dat`，**新备份不再包含它**
+   （所以旧备份 restore 才需要解压后兜底删一次）。
 3. **IPv6 NAT 前缀写死且已过期**：`/etc/firewall.user` 写的是 `fd67:43a5:d2cc::/48`，实际 ULA 是
    `fd42:89cf:7ac5::/48` → ULA 侧 IPv6 出网不通（`240e` 全球地址正常所以平时无感）。已改正；
    `proxy/install.sh` 第 8 步改为**从 `uci get network.globals.ula_prefix` 取前缀**并在不符时重写。

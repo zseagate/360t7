@@ -62,6 +62,12 @@ for d in /etc/mihomo /etc/mihomo/providers /etc/mihomo/rules /etc/mihomo/ui \
          /usr/lib/mihomo /www/mihomo /www/cgi-bin /usr/lib/lua/luci/controller /usr/lib/lua/luci/view; do
 	run mkdir -p "$d"
 done
+# GeoIP.dat 是旧版 mihomo / 旧备份 restore 带回来的废弃数据库（v1.19 只用 geoip.metadb），
+# 16MB 纯占 overlay，且会让 mihomo 启动时 mmap 它、加剧内存压力 → 一律清掉。
+if [ -f /etc/mihomo/GeoIP.dat ]; then
+	echo "  清理废弃 GeoIP.dat（16MB，v1.19 只用 geoip.metadb）"
+	run rm -f /etc/mihomo/GeoIP.dat
+fi
 
 say "2. 安装脚本与页面"
 run cp "$SRC/gen-config.sh"          /etc/mihomo/gen-config.sh
