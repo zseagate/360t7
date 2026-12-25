@@ -50,6 +50,7 @@ bind-address: '*'
 mode: rule
 log-level: warning
 ipv6: true
+geodata-mode: true
 unified-delay: true
 tcp-concurrent: true
 find-process-mode: 'off'
@@ -98,6 +99,7 @@ fi
 cat <<'STATIC3'
 dns:
   enable: true
+  cache-size: 10000
   listen: 0.0.0.0:1053
   ipv6: true
   enhanced-mode: fake-ip
@@ -134,7 +136,7 @@ if [ "$n" -gt 0 ]; then
 		echo "    health-check:"
 		echo "      enable: true"
 		echo "      url: https://www.gstatic.com/generate_204"
-		echo "      interval: 300"
+		echo "      interval: 180"
 	done < "$subs_tmp"
 else
 	echo "  {}"
@@ -183,7 +185,7 @@ fi
 echo "  - name: Auto"
 echo "    type: url-test"
 echo "    url: https://www.gstatic.com/generate_204"
-echo "    interval: 300"
+echo "    interval: 180"
 echo "    tolerance: 80"
 echo "    proxies:"
 echo "      - DIRECT"
@@ -199,7 +201,7 @@ if [ -s "$REG_LIST" ]; then
 		echo "  - name: $label"
 		echo "    type: url-test"
 		echo "    url: https://www.gstatic.com/generate_204"
-		echo "    interval: 300"
+		echo "    interval: 180"
 		echo "    tolerance: 80"
 		echo "    proxies:"
 		echo "      - DIRECT"
