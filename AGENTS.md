@@ -6,7 +6,7 @@
 
 ## 设备信息
 
-**两台 360T7**（同一型号，SSH 均 `root` / 密码见本机安全位置，不入 git，Dropbear 密码认证）：
+**两台 360T7**（同一型号，SSH 均 `root` / 密码存本机 `~/.config/360t7/router.pw`（600），不入 git，Dropbear 密码认证）：
 
 | 角色 | 地址 | 固件 | 主机名 |
 |---|---|---|---|
@@ -20,26 +20,41 @@
 
 ## 远程操作（重要）
 
-本机没有 `sshpass`、`expect`、`python3-paramiko`，也没有免密 `sudo`。直接用 `ssh` 会卡在密码输入。用 `SSH_ASKPASS` + `setsid`：
+本机没有 `sshpass`、`expect`、`python3-paramiko`，也没有免密 `sudo`。直接用 `ssh` 会卡在密码输入。
+用 `SSH_ASKPASS` + `setsid`。**密码与助手脚本已持久化**（`/tmp` 是 tmpfs，重启会丢）：
+
+| 文件 | 说明 |
+|---|---|
+| `~/.config/360t7/router.pw` | root 密码，mode 600，不入 git |
+| `~/.config/360t7/rssh` | 助手脚本，mode 700，自动 mktemp 出 askpass 用完即删 |
 
 ```sh
-mkdir -p /tmp/opencode
-printf '#!/bin/sh\necho <路由器密码>\n' > /tmp/opencode/ap.sh
-chmod +x /tmp/opencode/ap.sh
+~/.config/360t7/rssh 'uname -a'          # 免交互，直接登录
+~/.config/360t7/rssh scp <src> <dst>
+```
 
-cat > /tmp/opencode/rssh <<'EOF'
+换机/首次重建：
+
+```sh
+mkdir -p ~/.config/360t7 && printf '%s' '<路由器密码>' > ~/.config/360t7/router.pw
+chmod 700 ~/.config/360t7 && chmod 600 ~/.config/360t7/router.pw
+cat > ~/.config/360t7/rssh <<'EOF'
 #!/bin/sh
-SSH_ASKPASS=/tmp/opencode/ap.sh SSH_ASKPASS_REQUIRE=force \
+PW=$HOME/.config/360t7/router.pw
+[ -r "$PW" ] || { echo "缺少 $PW" >&2; exit 1; }
+ASK=$(mktemp /tmp/.askpass.XXXXXX) || exit 1
+printf '#!/bin/sh\ncat %s\n' "$PW" > "$ASK"; chmod 700 "$ASK"
+trap 'rm -f "$ASK"' EXIT INT TERM
+SSH_ASKPASS=$ASK SSH_ASKPASS_REQUIRE=force \
   setsid -w ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
   -o LogLevel=error -o PreferredAuthentications=password -o PubkeyAuthentication=no \
   root@192.168.9.1 "$@"
 EOF
-chmod +x /tmp/opencode/rssh
-
-/tmp/opencode/rssh 'uname -a'
+chmod 700 ~/.config/360t7/rssh
 ```
 
 `setsid -w` 必须保留，否则 askpass 无法接管密码交互。
+不想落盘时也可临时弹窗取：`PASS=$(DISPLAY=:0.0 zenity --password --title='360T7 root 密码')`。
 
 ## 故障排查经验
 
