@@ -1203,7 +1203,9 @@ uci commit dhcp && /etc/init.d/odhcpd restart
    LuCI 里那行「运行时间 0h 0m 0s」就是它（206GB/14.77GB 计数是 wan 设备的，不是它的）。
    路由器自己的 v6 地址/默认路由来自 `network.wan.ipv6='auto'`（PPPoE 的 IPv6CP），**与 wan6 无关**；
    删后核对：pppoe-wan 仍是 `240e:324:603:71b0:e2ef:254:6272:6214/64`、两条 v6 默认路由都在、
-   v4/代理正常。当前 `network.wan.ipv6` 仍为 `auto`（想彻底不要 IPv6 可改 `0` = 禁用）。
+   v4/代理正常。**随后把 `network.wan.ipv6` 由 `auto` 改为 `0`（禁用）**，彻底不碰 IPv6：
+   改后 `ip -6 addr show pppoe-wan` 只剩 `fe80::…`、`ip -6 route show default` 为空，
+   v4 默认路由/代理/DNS 全部正常（`network reload` 会让 pppoe 重连一次）。
 
 ### 排查结论（iPhone SE2 `.205` 公众号慢，2026-12-28 晚）
 
