@@ -279,6 +279,18 @@ cat <<'RULES'
   - DOMAIN-SUFFIX,myqcloud.com,DIRECT
   - DOMAIN-SUFFIX,tencentcs.com,DIRECT
   - DOMAIN-SUFFIX,tencent-cloud.net,DIRECT
+  # Apple 服务强制直连（2026-12-28 排查 iPhone XR 慢时加：此前无 Apple 规则，
+  # iCloud/推送/App Store 全落到 MATCH 走代理，免费机场只有 20-30Mbps + 100ms RTT）
+  - DOMAIN-SUFFIX,apple.com,DIRECT
+  - DOMAIN-SUFFIX,icloud.com,DIRECT
+  - DOMAIN-SUFFIX,mzstatic.com,DIRECT
+  - DOMAIN-SUFFIX,cdn-apple.com,DIRECT
+  - DOMAIN-SUFFIX,aaplimg.com,DIRECT
+  - DOMAIN-SUFFIX,itunes.com,DIRECT
+  - DOMAIN-SUFFIX,me.com,DIRECT
+  - DOMAIN-SUFFIX,icloud-content.com,DIRECT
+  - DOMAIN-SUFFIX,apple-cloudkit.com,DIRECT
+  - DOMAIN-SUFFIX,appstore.com,DIRECT
   - GEOIP,CN,DIRECT
   - MATCH,Proxy
 RULES

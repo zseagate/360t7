@@ -678,8 +678,18 @@ proxy-groups:
   - 香港/台湾/日本/新加坡/美国/韩国/英国/德国/马来西亚/荷兰
             (url-test + filter 正则 + use 全部 provider，同地区内选最快)
   - sub-xxx (select, 只含该 provider 的节点)
-rules: RULE-SET,adblock,REJECT → 内网直连 → GEOIP,CN 直连 → MATCH,Proxy
+rules: GEOSITE,category-ads-all,REJECT → GEOSITE,cn 直连 → 内网 IP-CIDR 直连 →
+       微信/腾讯 CDN DOMAIN-SUFFIX 直连（qq.com/qpic.cn/gtimg.com/…）→
+       **Apple 直连**（apple.com/icloud.com/mzstatic.com/cdn-apple.com/aaplimg.com/
+       itunes.com/me.com/icloud-content.com/apple-cloudkit.com/appstore.com）→
+       GEOIP,CN 直连 → MATCH,Proxy
 ```
+
+⚠️ **Apple 直连是 2026-12-28 加的**（排查 iPhone XR `.241` 慢）：此前无 Apple 规则，
+`push.apple.com` / `gateway.icloud.com` / `mask.icloud.com` 全落到 `MATCH,Proxy` 被送进免费机场
+（20-30Mbps、RTT ~100ms）。加规则后实测 `www.apple.com` → `DomainSuffix` → `DIRECT`（0.06s），
+`www.google.com` 仍 `Match` → `🇸🇬新加坡SG 02`。规则定义在 `proxy/gen-config.sh`，
+改完 `gen-config.sh` + `/etc/init.d/mihomo restart`（约 20s 断代理）。
 
 **为什么默认不用 Auto（风控考虑）**：Auto 跨地区测速，出口 IP 可能在香港/美国/日本之间来回跳，
 容易触发银行、支付、流媒体的风控。因此默认锁定**单一地区组**（该组只在同地区内换节点，出口国家不变），
@@ -689,6 +699,7 @@ rules: RULE-SET,adblock,REJECT → 内网直连 → GEOIP,CN 直连 → MATCH,Pr
 若某地区在订阅里没有节点，会自动跳过不生成空分组。
 
 ⚠️ **REJECT 是连接级拦截，不是 DNS 拦截**：被拦域名仍能被解析出 IP，但连接会被立即拒绝（`curl` 表现为 `code=000`、耗时 ~0.03s）。
+（2026-12-22 起广告拦截已改为 `GEOSITE,category-ads-all,REJECT`，`anti-ad.txt` 仅保留作页面显示条数。）
 不要用 `nslookup` 判断拦截是否生效，要用 `curl`/浏览器实测。
 
 ### 广告规则自动更新 `adblock-update`
