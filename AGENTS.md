@@ -691,6 +691,13 @@ rules: GEOSITE,category-ads-all,REJECT → GEOSITE,cn 直连 → 内网 IP-CIDR 
 `www.google.com` 仍 `Match` → `🇸🇬新加坡SG 02`。规则定义在 `proxy/gen-config.sh`，
 改完 `gen-config.sh` + `/etc/init.d/mihomo restart`（约 20s 断代理）。
 
+⚠️ **`dns.ipv6: false`（2026-12-28 同日改，在 `gen-config.sh` 的 `dns:` 段）**：境外 IPv6 不通
+（机场不支持 v6），但 iOS 是 v6 优先 —— 每个新连接先试 v6 超时再回落 v4，叠加代理延迟体感慢。
+关掉后 DNS 对 AAAA 返回空（`dig AAAA www.google.com @192.168.9.1` → 空），客户端直接走 v4。
+**代价：国内 IPv6（baidu 等）也没有 AAAA 了**（`curl -6 baidu` → 000）。改完要
+`/etc/mihomo/gen-config.sh` + `mihomo restart` + **`/etc/init.d/dnsmasq restart`**（清缓存）。
+顶层 `ipv6: true` 没动（TUN 仍处理 v6，只是不再有 AAAA 查询结果）。
+
 **为什么默认不用 Auto（风控考虑）**：Auto 跨地区测速，出口 IP 可能在香港/美国/日本之间来回跳，
 容易触发银行、支付、流媒体的风控。因此默认锁定**单一地区组**（该组只在同地区内换节点，出口国家不变），
 `tolerance: 80` 减少无谓切换；Auto 保留为可选。用户也可在面板里钉死**某一个具体节点**，

@@ -99,7 +99,10 @@ cat <<'STATIC3'
 dns:
   enable: true
   listen: 0.0.0.0:1053
-  ipv6: true
+  # 2026-12-28 关掉：境外 IPv6 不通（机场不支持 v6），但 iOS/客户端是 v6 优先，
+  # 每次新连接先试 v6 超时再回落 v4 → 体感慢。关掉后 DNS 不再返回 AAAA，客户端直接走 v4。
+  # 代价：国内 IPv6（baidu 等）也不再有 AAAA。
+  ipv6: false
   enhanced-mode: fake-ip
   fake-ip-filter:
     - '*.lan'
