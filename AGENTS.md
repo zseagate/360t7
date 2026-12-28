@@ -1161,3 +1161,49 @@ ssh root@192.168.9.1 'cat /etc/openwrt_release | grep DISTRIB_RELEASE'  # 25.12.
   看到 OOM 先查 `/tmp` 有没有大文件。
 - 本机 17:01–17:02 连续 3 次 `AP-STA-DISCONNECTED` → 立刻 `associated`（无 reason 码）= 客户端
   NetworkManager 侧行为，不是 AP 问题。
+
+---
+
+## 2026-12-28 收尾：Apple 直连 + 关 dns.ipv6 + 关 LAN IPv6 + OOM 防护
+
+**背景**：排查 iPhone XR（`.241`）和 iPhone SE2（`.205`）的「公众号/贴图慢」时改的四件事，
+加上上午 OOM 的修复。规则/配置改动都在 `proxy/gen-config.sh` 或 uci 里，重启后保留。
+
+### 已改（按时间顺序）
+
+1. **Apple 域名强制直连**（`proxy/gen-config.sh` 加 10 条 `DOMAIN-SUFFIX … DIRECT`：
+   apple.com / icloud.com / mzstatic.com / cdn-apple.com / aaplimg.com / itunes.com /
+   me.com / icloud-content.com / apple-cloudkit.com / appstore.com）。
+   此前 `push.apple.com` / `gateway.icloud.com` / `mask.icloud.com` 全落到 `MATCH,Proxy`
+   走免费机场（20–30Mbps、RTT ~100ms）。验证：`www.apple.com` → `DomainSuffix` → `DIRECT`（0.06s）。
+2. **`dns.ipv6: false`**（`gen-config.sh` 的 `dns:` 段）：境外 IPv6 不通、iOS 又 v6 优先，
+   每个新连接先试 v6 超时再回落 v4。关掉后 `dig AAAA @192.168.9.1` 返回空。
+   改完要 `gen-config.sh` + `mihomo restart` + **`dnsmasq restart`**（清缓存）。
+3. **运行中的 mihomo 设 `oom_score_adj=-1000`**（`proxy/mihomo.init`）：procd 不支持该参数，
+   所以 `command` 用 `sh -c "echo -1000 > /proc/self/oom_score_adj; exec mihomo …"`。
+   触发场景：周一 04:50 `chinaip-update` → `gen-config.sh` → `mihomo -t` 起第二个 mihomo，
+   内存见底时内核杀 RSS 大的（正在服务的实例）。改后运行实例 score=-1000、校验进程 score=0。
+4. **LAN IPv6 关闭**（uci，**不是** mihomo 配置）：
+
+```sh
+uci set dhcp.lan.ra='disabled'
+uci set dhcp.lan.dhcpv6='disabled'
+uci set dhcp.lan.ndp='disabled'
+uci commit dhcp && /etc/init.d/odhcpd restart
+```
+
+   - 原因：`dns.ipv6: false` 只在代理开着时生效；**代理一关 AAAA 就回来**（今天实测），
+     境外 v6 又不通。关掉 LAN RA/DHCPv6/NDP 后客户端不再拿 v6 地址。
+   - 代价：国内 IPv6（baidu 等）也没了。
+   - ⚠️ 客户端**已拿到的** v6 地址要等租期到期才消失（笔记本 240e 约 46 分钟、ULA 约 12 小时）；
+     想立刻清：`sudo ip -6 addr flush dev wlp4s0` / 手机重连 Wi-Fi。
+   - 回退：三项改回 `server` + `commit` + `odhcpd restart`。
+
+### 排查结论（iPhone SE2 `.205` 公众号慢，2026-12-28 晚）
+
+- 路由器 → 微信 CDN 全程正常（`mp.weixin.qq.com` TLS 0.19–0.28s、`mmbiz.qpic.cn` 0.17–0.23s）；
+  手机全程 IPv4（v6 连接 0 条）、代理当时是关的 → 与代理/IPv6 无关。
+- 真正原因：**远端信号 -63 ~ -69 dBm 时重传 12–42%**（信号 > -62 时只有 3.9%）。
+  放桌上（无壳不握持）重测：整体重传 6.5% → 3.0%，-56~-60 dBm 段 0.1–1.1%。
+- 路由器测到的是**手机上行**（iPhone 发射弱），笔记本同样不对称（路由看 -72 / 它看路由 -58）。
+- 远端 2.4G 更差（iPad -88 dBm），别指望切 2.4G 解决。
