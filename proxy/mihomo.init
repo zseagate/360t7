@@ -27,7 +27,11 @@ start_service() {
 	procd_open_instance
 	# 限制 Go 堆，避免在 256MB 设备上被内核 OOM 杀（实测曾被杀 7 次）
 	procd_set_param env GOGC=40 GOMEMLIMIT=80MiB
-	procd_set_param command "$PROG" -d "$DIR" -f "$CONF"
+	# oom_score_adj=-1000：让本实例永远不被内核 OOM 杀。背景：gen-config.sh 校验时会临时
+	# 再起一个 mihomo（`-t`），内存紧张时内核按 RSS 挑最大的杀，曾把正在服务的实例杀掉
+	# （2026-12-28 04:50 实测，pid 29306 被杀）。procd 不支持 oom_score_adj，所以用
+	# sh -c 先写 /proc/self/oom_score_adj 再 exec（同一个 pid，procd 重拉也照样生效）。
+	procd_set_param command /bin/sh -c "echo -1000 > /proc/self/oom_score_adj 2>/dev/null; exec $PROG -d $DIR -f $CONF"
 	procd_set_param respawn 3600 5 0
 	procd_set_param file "$CONF"
 	procd_set_param limits nofile="65536 65536"

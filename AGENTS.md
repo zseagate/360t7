@@ -986,7 +986,11 @@ mihomo-backup clean           # 只做轮转清理
 3. **TUN 数据面偶发"没劫持"假象**：多实例抢端口（`address already in use`）时会看到日志混乱、
    路由缺失，先 `pkill -9 -f /usr/bin/mihomo` 清干净再单实例验证。
 4. **gen-config.sh 校验时旧实例会被 OOM 杀**（内联 97k 规则时）——看到 `Killed` 属正常，
-   校验通过后配置照常落盘。
+   校验通过后配置照常落盘。**2026-12-28 已治**：`/etc/init.d/mihomo` 的 `procd_set_param command`
+   改为 `sh -c "echo -1000 > /proc/self/oom_score_adj; exec mihomo …"`，运行实例的
+   `oom_score_adj=-1000` 永不被杀，校验进程（`mihomo -t`，score=0）才是被挑中的那个。
+   （触发场景：周一 04:50 `chinaip-update` → `gen-config.sh` → `mihomo -t`，两个 mihomo 同时在，
+   内存见底时内核杀 RSS 大的 = 正在服务的那个。）
 5. **下载源实测**（2026-12-22）：`gh-proxy.com` 下 mihomo 内核成功（20.7MB 完整）；
    `ghfast.top`/`ghproxy.net` 截断；`cdn.jsdelivr.net` 下 GeoSite.dat 4.4MB 秒下。
 
