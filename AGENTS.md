@@ -1215,3 +1215,37 @@ uci commit dhcp && /etc/init.d/odhcpd restart
   放桌上（无壳不握持）重测：整体重传 6.5% → 3.0%，-56~-60 dBm 段 0.1–1.1%。
 - 路由器测到的是**手机上行**（iPhone 发射弱），笔记本同样不对称（路由看 -72 / 它看路由 -58）。
 - 远端 2.4G 更差（iPad -88 dBm），别指望切 2.4G 解决。
+
+---
+
+## 2026-12-30 测速失败修复：机场节点挡 speed.cloudflare.com（test.url 定制）
+
+**现象**：管理页「测速 / 诊断出口」返回「✗ 测速失败（下载超时或节点不可用）」。
+
+**根因**：测速默认走 `https://speed.cloudflare.com/__down`（CGI `read_test_urls` 的 speed_url 默认值）。
+当前出口（Match/新加坡 SG 02）到该主机的 TLS 握手被机场节点切断（`curl -v`：CONNECT 200 后
+`SSL routines::unexpected eof while reading`），`?bytes=` 下载 code=000。而 `www.google.com` /
+`www.cloudflare.com` / `www.baidu.com` 走 7890 都 200——只挂测速 CDN，不是网络问题。
+
+**排查方法**：`curl -v -x http://127.0.0.1:7890 "https://speed.cloudflare.com/__down?bytes=1000000"`
+看是否 CONNECT 后 TLS 断；再逐个试候选境外下载 URL，挑一个 code=200 的写入 `/etc/mihomo/test.url` 第 2 行。
+
+**实测可达性（该出口）**：jsdelivr（`cdn.jsdelivr.net`，8.5MB 完整 200）通；
+hetzner/ovh/cachefly/tele2/hinet 全 000——该机场节点境外下载限速 ~8Mbps，仅部分 CDN 通。
+
+**修复**：
+
+```sh
+printf '%s\n' "http://www.gstatic.com/generate_204" \
+  "https://cdn.jsdelivr.net/gh/MetaCubeX/meta-rules-dat@release/geoip.metadb" \
+  > /etc/mihomo/test.url
+```
+
+第 1 行延迟端点（gstatic 204，保持），第 2 行测速下载端点（换当前出口可达）。`test.url` 在
+`/etc/mihomo/`，sysupgrade 保留。
+
+**验证**：`?speed=1` → `{"ok":true,"node":"🇸🇬新加坡SG 02","mbps":9.4}`；`?speedtest=1` → 返回 current+bps+groups。
+
+**教训**：测速失败先看**当前出口到测速 CDN 是否可达**，别先怀疑 CGI/锁。机场节点境外下载限速
+且挑 CDN，`speed.cloudflare.com` 不是总能通；换出口/机场后测速又失败时，改 `test.url` 第 2 行为
+当前可达端点（找法：`curl -x 127.0.0.1:7890` 逐个试候选）。
