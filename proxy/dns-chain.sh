@@ -26,13 +26,15 @@ dns_wait_ready() {
 # dns_chain_on：dnsmasq 的 DNS 交给 mihomo
 # DNSMASQ_RESTART 可被测试/调用方覆盖（默认重启 dnsmasq）
 dns_chain_on() {
-	# 幂等：已对齐（noresolv=1 且 server 已在）则不重复重启 dnsmasq
+	# 幂等：已对齐（noresolv=1 且 server 恰好一条）则不重复重启 dnsmasq
 	if [ "$(uci -q get dhcp.@dnsmasq[0].noresolv)" = "1" ] && \
-	   uci -q show dhcp 2>/dev/null | grep -q "server='127.0.0.1#1053'"; then
+	   [ "$(uci -q get dhcp.@dnsmasq[0].server 2>/dev/null)" = "$DNS_UP" ]; then
 		return 0
 	fi
 	uci set dhcp.@dnsmasq[0].noresolv='1'
-	uci -q del_list dhcp.@dnsmasq[0].server="$DNS_UP" 2>/dev/null
+	# 先清空再设单条：del_list 对含 # 的地址在反复开关时会残留，累积重复 server
+	# 会让管理页 status=1 严格比对失败（误报「DNS 异常」）
+	uci -q delete dhcp.@dnsmasq[0].server
 	uci add_list dhcp.@dnsmasq[0].server="$DNS_UP"
 	uci commit dhcp
 	${DNSMASQ_RESTART:-/etc/init.d/dnsmasq restart} >/dev/null 2>&1
@@ -41,7 +43,7 @@ dns_chain_on() {
 
 # dns_chain_off：dnsmasq 的 DNS 还回系统上游
 dns_chain_off() {
-	uci -q del_list dhcp.@dnsmasq[0].server="$DNS_UP" 2>/dev/null
+	uci -q delete dhcp.@dnsmasq[0].server
 	uci set dhcp.@dnsmasq[0].noresolv='0'
 	uci commit dhcp
 	${DNSMASQ_RESTART:-/etc/init.d/dnsmasq restart} >/dev/null 2>&1

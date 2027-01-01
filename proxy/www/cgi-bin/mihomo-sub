@@ -483,7 +483,7 @@ status=1)
 		[ -n "$st" ] && [ -n "$boot" ] && up=$((boot - st / 100))
 		[ "$up" -lt 0 ] 2>/dev/null && up=0
 	fi
-	dnsup=$(uci -q get dhcp.@dnsmasq[0].server 2>/dev/null | head -1)
+	dnsup=$(uci -q get dhcp.@dnsmasq[0].server 2>/dev/null | awk '{print $1}')
 	dnsok=0
 	if [ -f /etc/mihomo/disabled ]; then
 		[ -z "$dnsup" ] && dnsok=1
