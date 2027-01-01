@@ -33,8 +33,8 @@ if [ -s /etc/mihomo/china_ip_list.txt ]; then
 else
 	warn "旁路表缺失（跑 /usr/sbin/chinaip-update）"
 fi
-if [ -s /etc/mihomo/rules/anti-ad.txt ]; then
-	ok "广告规则 $(wc -l < /etc/mihomo/rules/anti-ad.txt) 条"
+if [ -s /etc/mihomo/GeoSite.dat ]; then
+	ok "广告规则 GeoSite.dat（$(du -h /etc/mihomo/GeoSite.dat | cut -f1)）"
 else
 	warn "广告规则缺失（跑 /usr/sbin/adblock-update）"
 fi

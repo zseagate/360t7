@@ -124,7 +124,11 @@ if cp "$TMP" "$TARGET.new" && mv "$TARGET.new" "$TARGET"; then
 	# 配置里是 GEOSITE,category-ads-all,REJECT（gen-config 生成），重新生成后热重载
 	sh /etc/mihomo/gen-config.sh >/dev/null 2>&1 || echo "  [warn] gen-config 失败，沿用旧配置"
 	reload_mihomo
-	set_state ok 0 "$got" "GeoSite(category-ads-all) 更新成功"
+	cnt=$(curl -sS -m 5 -H "Authorization: Bearer $(cat /etc/mihomo/.secret 2>/dev/null)" \
+		'http://127.0.0.1:9090/rules' 2>/dev/null |
+		tr '}' '\n' | sed -n 's/.*"type":"GeoSite","payload":"category-ads-all".*"size":\([0-9]*\).*/\1/p' | head -1)
+	case "${cnt:-}" in ''|*[!0-9]*) cnt=0 ;; esac
+	set_state ok "$cnt" "$got" "GeoSite(category-ads-all) 更新成功"
 else
 	echo "❌ 写入失败"
 	rm -f "$TARGET.new"

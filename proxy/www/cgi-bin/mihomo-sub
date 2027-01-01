@@ -442,12 +442,22 @@ adblock=1)
 	[ "$en" = "0" ] || en=1
 	# 代理关闭时 mihomo 未运行，广告拦截不生效，显示"关"
 	if [ -f /etc/mihomo/disabled ]; then en=0; fi
-	rules=/etc/mihomo/rules/anti-ad.txt
 	gs=/etc/mihomo/GeoSite.dat
-	cnt=0; upd="-"
-	[ -f "$rules" ] && cnt=$(wc -l < "$rules" 2>/dev/null || echo 0)
-	# 实际拦截用 GeoSite.dat（mihomo v1.19.35 上 rule-provider 失效），更新时间取它
-	[ -f "$gs" ] && upd=$(date -r "$gs" '+%F %H:%M' 2>/dev/null || echo -)
+	cnt=0; upd="-"; gs_size="-"
+	# v1.19.35 用 GEOSITE,category-ads-all,REJECT 拦截（file 型 rule-provider 已失效），
+	# 条数取 mihomo API 里该规则实际加载的域名条目数（size），不再读已废弃的 anti-ad.txt。
+	if [ -f "$gs" ]; then
+		upd=$(date -r "$gs" '+%F %H:%M' 2>/dev/null || echo -)
+		gs_kb=$(( $(wc -c < "$gs" 2>/dev/null || echo 0) / 1024 ))
+		if [ "$gs_kb" -ge 1024 ]; then
+			gs_size=$(awk -v k="$gs_kb" 'BEGIN{printf "%.1fMB", k/1024}')
+		else
+			gs_size="${gs_kb}KB"
+		fi
+		cnt=$(curl -sS -m 5 -H "Authorization: Bearer $(secret)" "$API/rules" 2>/dev/null |
+			tr '}' '\n' | sed -n 's/.*"type":"GeoSite","payload":"category-ads-all".*"size":\([0-9]*\).*/\1/p' | head -1)
+		case "${cnt:-}" in ''|*[!0-9]*) cnt=0 ;; esac
+	fi
 	lt="-"; ls_="-"; ll=0; lsrc=""; lm=""
 	if [ -f /etc/mihomo/rules/adblock.state ]; then
 		IFS='|' read -r lt ls_ ll lsrc lm < /etc/mihomo/rules/adblock.state
@@ -455,8 +465,8 @@ adblock=1)
 	running=0
 	ps w 2>/dev/null | grep -q "[a]dblock-update" && running=1
 	cron=$(grep -h "adblock-update" /etc/crontabs/root 2>/dev/null | head -1 | sed 's/[[:space:]]*\/usr.*//')
-	printf '{"enabled":%s,"count":%s,"updated":"%s","running":%s,"cron":"%s","last_time":"%s","last_status":"%s","last_lines":%s,"last_source":"%s","last_msg":"%s"}\n' \
-		"$en" "$cnt" "$upd" "$running" "$(json_escape "$cron")" "$(json_escape "$lt")" "$(json_escape "$ls_")" "${ll:-0}" "$(json_escape "$lsrc")" "$(json_escape "$lm")"
+	printf '{"enabled":%s,"count":%s,"gs_size":"%s","updated":"%s","running":%s,"cron":"%s","last_time":"%s","last_status":"%s","last_lines":%s,"last_source":"%s","last_msg":"%s"}\n' \
+		"$en" "$cnt" "$(json_escape "$gs_size")" "$upd" "$running" "$(json_escape "$cron")" "$(json_escape "$lt")" "$(json_escape "$ls_")" "${ll:-0}" "$(json_escape "$lsrc")" "$(json_escape "$lm")"
 	exit 0 ;;
 status=1)
 	ver=$(curl -sS -m 5 -H "Authorization: Bearer $(secret)" "$API/version" 2>/dev/null | sed -n 's/.*"version":"\([^"]*\)".*/\1/p')

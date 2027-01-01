@@ -1113,6 +1113,7 @@ async function loadAdblock() {
     const st = $('adb-status');
     st.innerHTML = (j.enabled ? '状态：<b>已启用</b>' : '状态：<b style="color:#d9534f">已停用</b>')
       + ' ｜ 规则 <b>' + Number(j.count).toLocaleString() + '</b> 条'
+      + (j.gs_size && j.gs_size !== '-' ? '（GEOSITE ' + j.gs_size + '）' : '')
       + ' ｜ 文件更新于 ' + j.updated
       + (j.cron ? ' ｜ 自动更新 <code>' + j.cron.trim() + '</code>' : '');
     $('adb-toggle').textContent = j.enabled ? '关闭广告拦截' : '开启广告拦截';
