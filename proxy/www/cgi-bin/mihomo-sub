@@ -521,23 +521,25 @@ exitip=1)
 		d="-"; p=$(geo -x http://127.0.0.1:7890)
 		# 查当前出口节点属于哪个订阅
 		pnode=$(curl -sS -m 5 -H "Authorization: Bearer $(secret)" http://127.0.0.1:9090/proxies/Proxy 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
-		psub=""
-		# 先直接匹配节点名
-		for sub in $(ls /etc/mihomo/providers/ 2>/dev/null | sed 's/\.yaml$//'); do
-			if grep -q "name: $pnode" "/etc/mihomo/providers/$sub.yaml" 2>/dev/null; then
-				psub="$sub"; break
-			fi
-		done
+		# 精确比对 provider yaml 的 name 字段：grep -q "name: $pnode" 会被地区组名
+		# （如「台湾」）匹配到 vyunyun 里的「台湾🇹🇼...」节点，导致永远显示 [vyunyun]
+		provider_of() {
+			_node=$1
+			for _f in /etc/mihomo/providers/*.yaml; do
+				[ -f "$_f" ] || continue
+				sed -n 's/.*name: //p' "$_f" |
+					sed -e "s/^['\"]//" -e "s/['\"].*//" -e 's/[,}].*//' |
+					grep -Fqx "$_node" || continue
+				basename "$_f" .yaml
+				return 0
+			done
+			return 1
+		}
+		psub=$(provider_of "$pnode")
 		if [ -z "$psub" ]; then
 			# 地区组名：查子组的实际选中节点（组的 now 字段），再匹配订阅
 			realnode=$(curl -sS -m 5 -H "Authorization: Bearer $(secret)" "http://127.0.0.1:9090/proxies/$pnode" 2>/dev/null | sed -n 's/.*"now":"\([^"]*\)".*/\1/p')
-			if [ -n "$realnode" ]; then
-				for sub in $(ls /etc/mihomo/providers/ 2>/dev/null | sed 's/\.yaml$//'); do
-					if grep -q "name: $realnode" "/etc/mihomo/providers/$sub.yaml" 2>/dev/null; then
-						psub="$sub"; break
-					fi
-				done
-			fi
+			[ -n "$realnode" ] && psub=$(provider_of "$realnode")
 		fi
 	fi
 	printf '{"direct":"%s","proxy":"%s","proxy_sub":"%s"}\n' "$(json_escape "$d")" "$(json_escape "$p")" "$(json_escape "$psub")"
